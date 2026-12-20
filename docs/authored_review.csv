@@ -1,0 +1,25 @@
+id,skill,type,difficulty,prompt,answer_key,aliases,kn_text,hi_text,ambiguous_flag
+A-I001,S04 Git and version control,mcq,-0.4,Which Git command creates a new branch and switches to it immediately?,git checkout -b,,,,YES: 'git switch -c' is also valid in modern Git
+A-I002,S05 SQL,mcq,0.1,"In SQL, which clause filters grouped rows after GROUP BY?",HAVING,databases,,,NO
+A-I003,S07 Debugging,mcq,0.2,What Python built-in statement pauses execution for interactive debugging (Python 3.7+)?,breakpoint(),,,,NO
+A-I004,S09 Software testing,mcq,-0.5,What is the term for testing the smallest individual unit or function of code?,unit testing,,,,NO
+A-I005,S10 Excel and spreadsheets,mcq,-0.2,"In Excel, which function counts cells matching a single condition?",COUNTIF,,,,NO
+A-I006,S17 Explaining ideas clearly,mcq,-0.3,"When explaining a technical idea to a non-technical user, what should you lead with?",analogy,,,,"YES: 'example', 'story', or 'plain language' also defensible"
+A-I007,S23 Troubleshooting,mcq,-0.6,"When troubleshooting a laptop with no internet, what is the first quick check (layer 1/connection)?",wifi,,,,"YES: 'cable', 'router', or 'network settings' also defensible"
+A-I008,S32 Problem solving,mcq,0,What problem-solving step breaks a large task into smaller testable pieces?,decomposition,,,,YES: 'divide and conquer' or 'modularize' also defensible
+A-I009,S16 Written communication,mcq,-0.3,"In a clear bug report or client email, what two facts belong at the very top?",summary,email writing,,,"YES: 'steps to reproduce', 'impact', or 'title' also defensible"
+A-I010,S24 Customer handling,mcq,-0.4,"When a customer is upset about a delay, what is the first step before troubleshooting?",acknowledge,,,,"YES: 'apologize', 'listen', or 'empathy' also defensible"
+A-I011,S25 Ticketing tools,mcq,-0.2,"In an IT helpdesk ticket, which field sets urgency based on user impact?",priority,,,,YES: 'severity' or 'impact' also defensible
+A-I012,S06 Data structures,mcq,-0.1,"Which data structure retrieves items in First-In, First-Out (FIFO) order?",queue,DSA,,,NO
+A-I013,S18 Teamwork,mcq,-0.3,"In team Git workflow, what lets teammates review your code before merging to main?",pull request,,,,NO
+A-I014,S02 JavaScript,mcq,-0.4,"In JavaScript, which keyword declares a block-scoped variable that cannot be reassigned?",const,JS,,,NO
+A-I015,S29 Frontend development,mcq,-0.2,"In responsive CSS, which layout system aligns items flexibly in 1D rows or columns?",flexbox,,,,NO
+A-I016,S12 Data cleaning,mcq,-0.2,"Before aggregating sales CSV rows, what should you remove or standardize first?",duplicates,,,,"YES: 'nulls', 'missing values', or 'formatting' also defensible"
+A-I017,S13 Data visualisation,mcq,-0.3,Which chart type best compares sales trends over 12 consecutive months?,line chart,,,,NO
+A-I018,S30 Test case design,mcq,0.2,"Testing just below, at, and just above an input limit is called what technique?",boundary,,,,NO
+A-I019,S31 Attention to detail,mcq,-0.4,"When verifying a form, checking exact error wording, spacing, and edge inputs tests what?",attention to detail,,,,"YES: 'validation', 'edge-case testing', or 'UI QA' also defensible"
+A-I020,S26 Requirement gathering,mcq,-0.2,"What short document captures who needs a feature, what it does, and why?",requirements,,,,"YES: 'PRD', 'user story', or 'spec' also defensible"
+A-I021,S27 Process mapping,mcq,-0.3,"Which visual diagram maps steps, decisions, and handoffs in a business process?",flowchart,,,,YES: 'swimlane diagram' or 'BPMN' also defensible
+A-I022,S28 Backend development,mcq,0.1,Which HTTP status code indicates a newly created resource after a POST request?,201,,,,NO
+A-P001,S16 Written communication,open_answer,,"A customer's payment succeeded twice. Write a short, calm 3-sentence update explaining what happened and next steps.",,email writing,,,N/A: rubric-scored open prompt
+A-P002,S24 Customer handling,open_answer,,An angry user says the app froze during checkout. How do you respond first and collect details without blaming them?,,,,,N/A: rubric-scored open prompt
