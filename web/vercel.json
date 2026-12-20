@@ -1,6 +1,14 @@
 {
   "rewrites": [
     {
+      "source": "/api/:path*",
+      "destination": "https://skillproof-k28q.onrender.com/api/:path*"
+    },
+    {
+      "source": "/.well-known/:path*",
+      "destination": "https://skillproof-k28q.onrender.com/.well-known/:path*"
+    },
+    {
       "source": "/(.*)",
       "destination": "/index.html"
     }
