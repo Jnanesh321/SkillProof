@@ -23,8 +23,17 @@ import { getCoverageStats, runFairnessAudit, runHoldoutCalibration } from "./fai
 import catalogRouter from "./routes/catalog.js";
 import recruiterRouter from "./routes/recruiter.js";
 import authRouter from "./routes/auth.js";
+import { patchRouterAsync } from "./safeRouter.js";
+
+process.on("unhandledRejection", (reason) => {
+  console.error("[unhandledRejection]", reason);
+});
+process.on("uncaughtException", (err) => {
+  console.error("[uncaughtException]", err);
+});
 
 const app = express();
+patchRouterAsync(app as unknown as express.Router);
 const rawCors = process.env.CORS_ORIGIN?.trim();
 const allowedOrigins =
   !rawCors || rawCors === "*"
@@ -51,25 +60,46 @@ const corsMiddleware = cors({
 });
 
 app.use(corsMiddleware, express.json({ limit: "256kb" }));
-app.options("*", corsMiddleware);
+
+const wrap =
+  (fn: express.RequestHandler): express.RequestHandler =>
+  (req, res, next) => {
+    Promise.resolve(fn(req, res, next)).catch(next);
+  };
+
+app.get("/", (_req, res) => {
+  res.json({ ok: true, service: "skillproof-api" });
+});
 
 // --- Health ---
-app.get("/api/health", async (_req, res) => {
-  const { rows: [c] } = await pool.query(`
-    SELECT
-      (SELECT count(*)::int FROM skills) AS skills,
-      (SELECT count(*)::int FROM items) AS items,
-      (SELECT count(*)::int FROM prompts) AS prompts
-  `);
-  res.json({
-    ok: true,
-    skills: c.skills,
-    items: c.items,
-    prompts: c.prompts,
-    llmConfigured: isLlmConfigured(),
-    sampleAnswers: getSampleValidationMeta(),
-  });
-});
+app.get(
+  "/api/health",
+  wrap(async (_req, res) => {
+    try {
+      const { rows: [c] } = await pool.query(`
+        SELECT
+          (SELECT count(*)::int FROM skills) AS skills,
+          (SELECT count(*)::int FROM items) AS items,
+          (SELECT count(*)::int FROM prompts) AS prompts
+      `);
+      res.json({
+        ok: true,
+        skills: c.skills,
+        items: c.items,
+        prompts: c.prompts,
+        llmConfigured: isLlmConfigured(),
+        sampleAnswers: getSampleValidationMeta(),
+      });
+    } catch (err) {
+      console.error("[health db error]", err);
+      res.status(503).json({
+        ok: false,
+        error: "database_unavailable_or_unseeded",
+        llmConfigured: isLlmConfigured(),
+      });
+    }
+  })
+);
 
 app.use("/api", catalogRouter);
 app.use("/api", recruiterRouter);
@@ -604,4 +634,4 @@ app.use((err: unknown, _req: express.Request, res: express.Response, _next: expr
 });
 
 const port = Number(process.env.PORT) || 4000;
-app.listen(port, () => console.log(`api on :${port}`));
+app.listen(port, "0.0.0.0", () => console.log(`api on :${port}`));

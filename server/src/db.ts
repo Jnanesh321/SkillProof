@@ -5,7 +5,9 @@ import dotenv from "dotenv";
 import pg from "pg";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
-const serverRoot = resolve(__dirname, "..");
+const serverRoot = existsSync(resolve(__dirname, "..", "package.json"))
+  ? resolve(__dirname, "..")
+  : resolve(__dirname, "../..");
 
 // Load server/.env if present, else repo root ../.env (no-op in cloud where env vars are injected)
 const localEnv = resolve(serverRoot, ".env");
@@ -20,7 +22,13 @@ const dataCandidates = [
   resolve(serverRoot, "../../ps3_mock_kit"),
 ];
 export const DATA_DIR = dataCandidates.find((p) => existsSync(p)) ?? dataCandidates[0];
-export const SCHEMA_PATH = resolve(serverRoot, "schema.sql");
+
+const schemaCandidates = [
+  resolve(serverRoot, "schema.sql"),
+  resolve(process.cwd(), "schema.sql"),
+  resolve(process.cwd(), "server/schema.sql"),
+];
+export const SCHEMA_PATH = schemaCandidates.find((p) => existsSync(p)) ?? schemaCandidates[0];
 
 const connectionString =
   process.env.DATABASE_URL ??
@@ -38,4 +46,8 @@ function needsSsl(urlStr: string): boolean {
 export const pool = new pg.Pool({
   connectionString,
   ...(needsSsl(connectionString) ? { ssl: { rejectUnauthorized: false } } : {}),
+});
+
+pool.on("error", (err) => {
+  console.error("[pg pool error]", err);
 });

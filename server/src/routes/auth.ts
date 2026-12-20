@@ -5,8 +5,9 @@ import { Router } from "express";
 import { z } from "zod";
 import { signJws, verifyJws } from "../credential.js";
 import { pool } from "../db.js";
+import { patchRouterAsync } from "../safeRouter.js";
 
-const router = Router();
+const router = patchRouterAsync(Router());
 
 export type SessionRole = "learner" | "recruiter" | "judge";
 

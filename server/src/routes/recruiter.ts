@@ -1,8 +1,9 @@
 import { readFileSync } from "node:fs";
 import { Router } from "express";
 import { DATA_DIR, pool } from "../db.js";
+import { patchRouterAsync } from "../safeRouter.js";
 
-const router = Router();
+const router = patchRouterAsync(Router());
 
 type PresetQuery = { query_id: string; need: string };
 

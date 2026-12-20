@@ -1,7 +1,8 @@
 import { Router } from "express";
 import { pool } from "../db.js";
+import { patchRouterAsync } from "../safeRouter.js";
 
-const router = Router();
+const router = patchRouterAsync(Router());
 
 router.get("/roles", async (_req, res) => {
   const { rows: roles } = await pool.query(
