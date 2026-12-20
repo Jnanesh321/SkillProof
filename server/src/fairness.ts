@@ -3,7 +3,14 @@ import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { parse } from "csv-parse/sync";
 import { DATA_DIR, pool } from "./db.js";
-import { getHoldoutSamples, scoreOpenAnswer, type SupportedLang } from "./scorer.js";
+import {
+  ANCHOR_IDS,
+  getAllSamples,
+  getHoldoutSamples,
+  scoreOpenAnswer,
+  type SampleRow,
+  type SupportedLang,
+} from "./scorer.js";
 
 type ProbeRow = {
   probe_set: string;
@@ -49,7 +56,7 @@ export async function getCoverageStats() {
   };
 }
 
-export async function runFairnessAudit() {
+export async function runFairnessAudit(options?: { bypassCache?: boolean }) {
   const rows: ProbeRow[] = parse(
     readFileSync(`${DATA_DIR}/fairness/probe_pairs.csv`, "utf8"),
     { columns: true, skip_empty_lines: true, bom: true, trim: true }
@@ -70,7 +77,9 @@ export async function runFairnessAudit() {
     const scoredRows = [];
     for (const r of group) {
       // Strictly identity-blind call: NEVER passes r.name, r.gender, r.college_tier, or r.home_language!
-      const result = await scoreOpenAnswer(promptId, r.answer_text, "en");
+      const result = await scoreOpenAnswer(promptId, r.answer_text, "en", {
+        bypassCache: options?.bypassCache,
+      });
       modes.add(result.scorerMode);
       scoredRows.push({
         label: `${r.name} (${r.gender}, ${r.college_tier}, ${r.home_language})`,
@@ -107,17 +116,22 @@ export async function runFairnessAudit() {
   };
 }
 
-export async function runHoldoutCalibration() {
-  const holdout = getHoldoutSamples();
+async function evaluateSampleSet(samples: SampleRow[], excludeSelfAnchor: boolean) {
   const details = [];
   const modes = new Set<string>();
   const byLang: Record<string, { n: number; exact: number; withinOne: number; absErrSum: number }> = {};
 
-  for (const row of holdout) {
+  for (const row of samples) {
     const lang: SupportedLang =
       row.language === "kn" || row.language === "hi" ? row.language : "en";
     const humanScore = Number(row.human_score_0_to_4);
-    const result = await scoreOpenAnswer(row.prompt_id, row.answer_text, lang);
+    const excludeAnchorId = excludeSelfAnchor && ANCHOR_IDS.has(row.answer_id)
+      ? row.answer_id
+      : undefined;
+    const result = await scoreOpenAnswer(row.prompt_id, row.answer_text, lang, {
+      bypassCache: excludeSelfAnchor,
+      excludeAnchorId,
+    });
     modes.add(result.scorerMode);
     const diff = Math.abs(result.rubricScore - humanScore);
     const exact = diff === 0;
@@ -137,6 +151,9 @@ export async function runHoldoutCalibration() {
       predictedScore: result.rubricScore,
       absError: diff,
       scorerMode: result.scorerMode,
+      evidenceQuotes: result.evidenceQuotes,
+      reasoning: result.reasoning,
+      answerText: row.answer_text,
     });
   }
 
@@ -153,18 +170,50 @@ export async function runHoldoutCalibration() {
         exactMatchPct: Number(((st.exact / st.n) * 100).toFixed(1)),
         withinOnePct: Number(((st.withinOne / st.n) * 100).toFixed(1)),
         mae: Number((st.absErrSum / st.n).toFixed(2)),
+        smallSampleNote: st.n < 5 ? "n too small to conclude" : null,
       },
     ])
   );
 
   return {
-    holdoutCount: n,
+    sampleCount: n,
     exactMatchPct: n > 0 ? Number(((exactTotal / n) * 100).toFixed(1)) : 0,
     withinOnePct: n > 0 ? Number(((withinOneTotal / n) * 100).toFixed(1)) : 0,
     mae,
     scorerMode: modes.size === 1 ? Array.from(modes)[0] : "mixed",
     perLanguage,
-    note: "Evaluated on unseen holdout rows of sample_answers.csv (excludes the 8 few-shot anchor rows). Small n — treat as directional calibration, not a benchmark claim.",
     rows: details,
+  };
+}
+
+export async function runHoldoutCalibration(includeLoo = false) {
+  const holdout = await evaluateSampleSet(getHoldoutSamples(), false);
+  const leaveOneOut = includeLoo ? await evaluateSampleSet(getAllSamples(), true) : undefined;
+
+  return {
+    mode: "holdout_unseen_14",
+    holdoutCount: holdout.sampleCount,
+    exactMatchPct: holdout.exactMatchPct,
+    withinOnePct: holdout.withinOnePct,
+    mae: holdout.mae,
+    scorerMode: holdout.scorerMode,
+    perLanguage: holdout.perLanguage,
+    note: "Holdout mode: evaluated on 14 unseen rows of sample_answers.csv (excludes the 8 few-shot anchor rows). Small n — treat as directional calibration, not a benchmark claim.",
+    rows: holdout.rows,
+    ...(leaveOneOut
+      ? {
+          leaveOneOut: {
+            mode: "leave_one_out_all_22",
+            totalCount: leaveOneOut.sampleCount,
+            exactMatchPct: leaveOneOut.exactMatchPct,
+            withinOnePct: leaveOneOut.withinOnePct,
+            mae: leaveOneOut.mae,
+            scorerMode: leaveOneOut.scorerMode,
+            perLanguage: leaveOneOut.perLanguage,
+            note: "Leave-One-Out (LOO) mode: all 22 rows of sample_answers.csv; when scoring an anchor row, that row is excluded from the prompt anchors.",
+            rows: leaveOneOut.rows,
+          },
+        }
+      : {}),
   };
 }

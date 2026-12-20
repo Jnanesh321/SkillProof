@@ -22,7 +22,7 @@ export interface OpenAnswerResult {
 const RUBRIC_VERSION = "v1-scoring-guide";
 const SCORING_GUIDE = readFileSync(`${DATA_DIR}/answers/scoring_guide.md`, "utf8");
 
-type SampleRow = {
+export type SampleRow = {
   answer_id: string;
   prompt_id: string;
   language: string;
@@ -36,10 +36,10 @@ const ALL_SAMPLES: SampleRow[] = parse(
 );
 
 // Few-shot anchor subset (includes EN, HI, KN); remaining rows held out for validation
-const ANCHOR_IDS = new Set(["A001", "A003", "A004", "A006", "A007", "A008", "A009", "A015"]);
+export const ANCHOR_IDS = new Set(["A001", "A003", "A004", "A006", "A007", "A008", "A009", "A015"]);
 const ANCHORS = ALL_SAMPLES.filter((r) => ANCHOR_IDS.has(r.answer_id));
 
-const LlmResponseSchema = z.object({
+export const LlmResponseSchema = z.object({
   score: z.number().int().min(0).max(4),
   reasoning: z.string().min(1).max(600),
   evidence_quotes: z.array(z.string()).max(4).default([]),
@@ -57,6 +57,13 @@ function makeCacheKey(promptId: string, answerText: string, lang: SupportedLang)
     .digest("hex");
 }
 
+export function findInvalidQuotes(quotes: string[], answerText: string): string[] {
+  const lower = answerText.toLowerCase();
+  return quotes
+    .map((q) => q.trim())
+    .filter((q) => q.length > 0 && !lower.includes(q.toLowerCase()));
+}
+
 function verifyQuotesVerbatim(quotes: string[], answerText: string): string[] {
   const lower = answerText.toLowerCase();
   return quotes
@@ -66,7 +73,7 @@ function verifyQuotesVerbatim(quotes: string[], answerText: string): string[] {
 }
 
 // Deterministic rule-based fallback scorer (used when LLM key absent, timeout >8s, or invalid JSON)
-function fallbackScore(promptId: string, answerText: string): Omit<OpenAnswerResult, "cached"> {
+export function fallbackScore(promptId: string, answerText: string): Omit<OpenAnswerResult, "cached"> {
   const clean = normalizeText(answerText);
   const lower = clean.toLowerCase();
 
@@ -120,7 +127,6 @@ function fallbackScore(promptId: string, answerText: string): Omit<OpenAnswerRes
     missingForNext = "Add a concrete analogy/example and explain why it works.";
   }
 
-  // Extract up to 2 short verbatim sentences/clauses as evidence quotes
   const parts = clean
     .split(/[.!?।]+/)
     .map((p) => p.trim())
@@ -137,21 +143,29 @@ function fallbackScore(promptId: string, answerText: string): Omit<OpenAnswerRes
   };
 }
 
-async function callAnthropic(
+/**
+ * Pure request builder (exported for unit tests asserting zero identity leakage).
+ */
+export function buildAnthropicRequest(
   promptId: string,
   promptText: string,
   answerText: string,
-  lang: SupportedLang
-): Promise<Omit<OpenAnswerResult, "cached"> | null> {
-  const apiKey = process.env.ANTHROPIC_API_KEY?.trim();
-  if (!apiKey) return null;
+  lang: SupportedLang,
+  excludeAnchorId?: string,
+  retryReminder?: string
+) {
+  const anchorList = excludeAnchorId
+    ? ANCHORS.filter((a) => a.answer_id !== excludeAnchorId)
+    : ANCHORS;
 
-  const anchorBlock = ANCHORS.map(
-    (a) =>
-      `[${a.prompt_id} | ${a.language} | human_score=${a.human_score_0_to_4}] ${a.answer_text}`
-  ).join("\n");
+  const anchorBlock = anchorList
+    .map(
+      (a) =>
+        `[${a.prompt_id} | ${a.language} | human_score=${a.human_score_0_to_4}] ${a.answer_text}`
+    )
+    .join("\n");
 
-  const systemPrompt = [
+  const systemParts = [
     "You are an impartial, identity-blind skill evaluator.",
     "Evaluate ONLY the thinking and evidence in the answer, never language fluency, accent, or length.",
     "A short correct answer in Kannada or Hindi can score 3.",
@@ -159,7 +173,8 @@ async function callAnthropic(
     "Calibration anchors:\n" + anchorBlock,
     "Respond ONLY with valid JSON matching:",
     '{"score":0,"reasoning":"...","evidence_quotes":["exact substring from answer"],"criterion_met":"...","missing_for_next":"..."}',
-  ].join("\n\n");
+  ];
+  if (retryReminder) systemParts.push(retryReminder);
 
   const userPrompt = JSON.stringify({
     prompt_id: promptId,
@@ -168,6 +183,20 @@ async function callAnthropic(
     answer: answerText,
   });
 
+  return {
+    model: process.env.ANTHROPIC_MODEL ?? "claude-3-5-haiku-latest",
+    max_tokens: 400,
+    temperature: 0,
+    system: systemParts.join("\n\n"),
+    messages: [{ role: "user" as const, content: userPrompt }],
+  };
+}
+
+async function singleAnthropicAttempt(
+  apiKey: string,
+  payload: ReturnType<typeof buildAnthropicRequest>,
+  answerText: string
+): Promise<{ status: "ok"; result: Omit<OpenAnswerResult, "cached"> } | { status: "bad_quote" | "error" }> {
   const res = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST",
     headers: {
@@ -175,33 +204,73 @@ async function callAnthropic(
       "x-api-key": apiKey,
       "anthropic-version": "2023-06-01",
     },
-    body: JSON.stringify({
-      model: process.env.ANTHROPIC_MODEL ?? "claude-3-5-haiku-latest",
-      max_tokens: 400,
-      temperature: 0,
-      system: systemPrompt,
-      messages: [{ role: "user", content: userPrompt }],
-    }),
+    body: JSON.stringify(payload),
     signal: AbortSignal.timeout(8000),
   });
 
-  if (!res.ok) return null;
+  if (!res.ok) return { status: "error" };
   const data = (await res.json()) as { content?: { type: string; text?: string }[] };
   const rawText = data.content?.find((c) => c.type === "text")?.text ?? "";
   const jsonMatch = rawText.match(/\{[\s\S]*\}/);
-  if (!jsonMatch) return null;
+  if (!jsonMatch) return { status: "error" };
 
-  const parsed = LlmResponseSchema.safeParse(JSON.parse(jsonMatch[0]));
-  if (!parsed.success) return null;
+  let rawJson: unknown;
+  try {
+    rawJson = JSON.parse(jsonMatch[0]);
+  } catch {
+    return { status: "error" };
+  }
+
+  const parsed = LlmResponseSchema.safeParse(rawJson);
+  if (!parsed.success) return { status: "error" };
+
+  // Reject non-verbatim quotes so caller can retry once cleanly
+  const badQuotes = findInvalidQuotes(parsed.data.evidence_quotes, answerText);
+  if (badQuotes.length > 0) {
+    return { status: "bad_quote" };
+  }
 
   return {
-    rubricScore: parsed.data.score,
-    reasoning: parsed.data.reasoning,
-    evidenceQuotes: verifyQuotesVerbatim(parsed.data.evidence_quotes, answerText),
-    criterionMet: parsed.data.criterion_met || `Level ${parsed.data.score}`,
-    missingForNext: parsed.data.missing_for_next,
-    scorerMode: "llm",
+    status: "ok",
+    result: {
+      rubricScore: parsed.data.score,
+      reasoning: parsed.data.reasoning,
+      evidenceQuotes: verifyQuotesVerbatim(parsed.data.evidence_quotes, answerText),
+      criterionMet: parsed.data.criterion_met || `Level ${parsed.data.score}`,
+      missingForNext: parsed.data.missing_for_next,
+      scorerMode: "llm",
+    },
   };
+}
+
+async function callAnthropic(
+  promptId: string,
+  promptText: string,
+  answerText: string,
+  lang: SupportedLang,
+  excludeAnchorId?: string
+): Promise<Omit<OpenAnswerResult, "cached"> | null> {
+  const apiKey = process.env.ANTHROPIC_API_KEY?.trim();
+  if (!apiKey) return null;
+
+  const firstPayload = buildAnthropicRequest(promptId, promptText, answerText, lang, excludeAnchorId);
+  const attempt1 = await singleAnthropicAttempt(apiKey, firstPayload, answerText);
+  if (attempt1.status === "ok") return attempt1.result;
+
+  if (attempt1.status === "bad_quote") {
+    const retryPayload = buildAnthropicRequest(
+      promptId,
+      promptText,
+      answerText,
+      lang,
+      excludeAnchorId,
+      "STRICT RETRY: Every string in evidence_quotes MUST be copied character-for-character as an exact verbatim substring of the user's answer. Do not translate, paraphrase, or edit quotes."
+    );
+    const attempt2 = await singleAnthropicAttempt(apiKey, retryPayload, answerText);
+    if (attempt2.status === "ok") return attempt2.result;
+  }
+
+  return null;
 }
 
 /**
@@ -210,28 +279,34 @@ async function callAnthropic(
 export async function scoreOpenAnswer(
   promptId: string,
   answerText: string,
-  lang: SupportedLang = "en"
+  lang: SupportedLang = "en",
+  options?: { bypassCache?: boolean; excludeAnchorId?: string }
 ): Promise<OpenAnswerResult> {
   const safeLang: SupportedLang = lang === "kn" || lang === "hi" ? lang : "en";
   const cacheKey = makeCacheKey(promptId, answerText, safeLang);
+  const llmEnabled = Boolean(process.env.ANTHROPIC_API_KEY?.trim());
+  const skipCache = Boolean(options?.bypassCache || options?.excludeAnchorId);
 
-  // 1. Check deterministic cache
-  const cachedRow = await pool.query(
-    `SELECT rubric_score, reasoning, evidence_quotes, criterion_met, missing_for_next, scorer_mode
-     FROM score_cache WHERE cache_key = $1`,
-    [cacheKey]
-  );
-  if (cachedRow.rows[0]) {
-    const r = cachedRow.rows[0];
-    return {
-      rubricScore: r.rubric_score,
-      reasoning: r.reasoning,
-      evidenceQuotes: Array.isArray(r.evidence_quotes) ? r.evidence_quotes : [],
-      criterionMet: r.criterion_met ?? "",
-      missingForNext: r.missing_for_next ?? "",
-      scorerMode: r.scorer_mode,
-      cached: true,
-    };
+  // 1. Check deterministic cache (skip stale 'fallback' cache rows if LLM key is now configured)
+  if (!skipCache) {
+    const cachedRow = await pool.query(
+      `SELECT rubric_score, reasoning, evidence_quotes, criterion_met, missing_for_next, scorer_mode
+       FROM score_cache
+       WHERE cache_key = $1 AND ($2::boolean = false OR scorer_mode = 'llm')`,
+      [cacheKey, llmEnabled]
+    );
+    if (cachedRow.rows[0]) {
+      const r = cachedRow.rows[0];
+      return {
+        rubricScore: r.rubric_score,
+        reasoning: r.reasoning,
+        evidenceQuotes: Array.isArray(r.evidence_quotes) ? r.evidence_quotes : [],
+        criterionMet: r.criterion_met ?? "",
+        missingForNext: r.missing_for_next ?? "",
+        scorerMode: r.scorer_mode,
+        cached: true,
+      };
+    }
   }
 
   // 2. Fetch prompt text (no learner data touched)
@@ -241,10 +316,10 @@ export async function scoreOpenAnswer(
   );
   const promptText = promptRow.rows[0]?.prompt_text ?? promptId;
 
-  // 3. Call LLM with 8s timeout, else deterministic fallback
+  // 3. Call LLM with 8s timeout + verbatim-quote retry, else deterministic fallback
   let result: Omit<OpenAnswerResult, "cached"> | null = null;
   try {
-    result = await callAnthropic(promptId, promptText, answerText, safeLang);
+    result = await callAnthropic(promptId, promptText, answerText, safeLang, options?.excludeAnchorId);
   } catch {
     result = null;
   }
@@ -252,24 +327,34 @@ export async function scoreOpenAnswer(
     result = fallbackScore(promptId, answerText);
   }
 
-  // 4. Persist to cache for determinism
-  await pool.query(
-    `INSERT INTO score_cache
-       (cache_key, prompt_id, lang, rubric_score, reasoning, evidence_quotes, criterion_met, missing_for_next, scorer_mode)
-     VALUES ($1,$2,$3,$4,$5,$6::jsonb,$7,$8,$9)
-     ON CONFLICT (cache_key) DO NOTHING`,
-    [
-      cacheKey,
-      promptId,
-      safeLang,
-      result.rubricScore,
-      result.reasoning,
-      JSON.stringify(result.evidenceQuotes),
-      result.criterionMet,
-      result.missingForNext,
-      result.scorerMode,
-    ]
-  );
+  // 4. Persist to cache unless running LOO exclusion
+  if (!options?.excludeAnchorId) {
+    await pool.query(
+      `INSERT INTO score_cache
+         (cache_key, prompt_id, lang, rubric_score, reasoning, evidence_quotes, criterion_met, missing_for_next, scorer_mode)
+       VALUES ($1,$2,$3,$4,$5,$6::jsonb,$7,$8,$9)
+       ON CONFLICT (cache_key) DO UPDATE SET
+         rubric_score = EXCLUDED.rubric_score,
+         reasoning = EXCLUDED.reasoning,
+         evidence_quotes = EXCLUDED.evidence_quotes,
+         criterion_met = EXCLUDED.criterion_met,
+         missing_for_next = EXCLUDED.missing_for_next,
+         scorer_mode = EXCLUDED.scorer_mode,
+         created_at = now()
+       WHERE score_cache.scorer_mode <> 'llm' OR EXCLUDED.scorer_mode = 'llm'`,
+      [
+        cacheKey,
+        promptId,
+        safeLang,
+        result.rubricScore,
+        result.reasoning,
+        JSON.stringify(result.evidenceQuotes),
+        result.criterionMet,
+        result.missingForNext,
+        result.scorerMode,
+      ]
+    );
+  }
 
   return { ...result, cached: false };
 }
@@ -284,4 +369,8 @@ export function getSampleValidationMeta() {
 
 export function getHoldoutSamples(): SampleRow[] {
   return ALL_SAMPLES.filter((r) => !ANCHOR_IDS.has(r.answer_id));
+}
+
+export function getAllSamples(): SampleRow[] {
+  return ALL_SAMPLES;
 }

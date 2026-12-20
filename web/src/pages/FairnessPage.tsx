@@ -26,14 +26,31 @@ type Coverage = {
   totalSkills: number;
 };
 
+type LangCalStat = {
+  n: number;
+  exactMatchPct: number;
+  withinOnePct: number;
+  mae: number;
+  smallSampleNote?: string | null;
+};
+
 type CalibrationReport = {
   holdoutCount: number;
   exactMatchPct: number;
   withinOnePct: number;
   mae: number;
   scorerMode: string;
-  perLanguage: Record<string, { n: number; exactMatchPct: number; withinOnePct: number; mae: number }>;
+  perLanguage: Record<string, LangCalStat>;
   note: string;
+  leaveOneOut?: {
+    totalCount: number;
+    exactMatchPct: number;
+    withinOnePct: number;
+    mae: number;
+    scorerMode: string;
+    perLanguage: Record<string, LangCalStat>;
+    note: string;
+  };
 };
 
 export function FairnessPage({ lang }: { lang: Lang }) {
@@ -212,7 +229,14 @@ export function FairnessPage({ lang }: { lang: Lang }) {
               <tbody>
                 {Object.entries(calibration.perLanguage).map(([code, st]) => (
                   <tr key={code}>
-                    <td style={td}><strong className="sp-mono">{code.toUpperCase()}</strong></td>
+                    <td style={td}>
+                      <strong className="sp-mono">{code.toUpperCase()}</strong>
+                      {(st.smallSampleNote || st.n < 5) && (
+                        <span style={{ marginLeft: 6, fontSize: 11, color: "var(--sp-warn)" }}>
+                          ({st.smallSampleNote ?? "n too small to conclude"})
+                        </span>
+                      )}
+                    </td>
                     <td style={td} className="sp-mono">{st.n}</td>
                     <td style={td} className="sp-mono">{st.exactMatchPct}%</td>
                     <td style={td} className="sp-mono">{st.withinOnePct}%</td>
