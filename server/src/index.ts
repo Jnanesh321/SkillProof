@@ -28,21 +28,30 @@ const app = express();
 const rawCors = process.env.CORS_ORIGIN?.trim();
 const allowedOrigins =
   !rawCors || rawCors === "*"
-    ? "*"
-    : rawCors.split(",").map((s) => s.trim()).filter(Boolean);
+    ? null
+    : rawCors
+        .split(",")
+        .map((s) => s.trim().replace(/\/+$/, ""))
+        .filter(Boolean);
 
-app.use(
-  cors({
-    origin: (origin, cb) => {
-      if (allowedOrigins === "*" || !origin || allowedOrigins.includes(origin)) {
-        cb(null, true);
-      } else {
-        cb(new Error("Not allowed by CORS"));
+const corsMiddleware = cors({
+  origin: allowedOrigins
+    ? (origin, cb) => {
+        const clean = origin?.replace(/\/+$/, "");
+        if (!clean || allowedOrigins.includes(clean)) {
+          cb(null, true);
+        } else {
+          cb(new Error(`Origin ${origin} not allowed by CORS`));
+        }
       }
-    },
-  }),
-  express.json({ limit: "256kb" })
-);
+    : true, // Reflect request origin cleanly when CORS_ORIGIN is '*' or unset
+  methods: ["GET", "POST", "PATCH", "PUT", "DELETE", "OPTIONS"],
+  allowedHeaders: ["Content-Type", "Authorization", "X-Session-Token"],
+  optionsSuccessStatus: 204,
+});
+
+app.use(corsMiddleware, express.json({ limit: "256kb" }));
+app.options("*", corsMiddleware);
 
 // --- Health ---
 app.get("/api/health", async (_req, res) => {
