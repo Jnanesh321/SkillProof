@@ -56,7 +56,9 @@ export async function getCoverageStats() {
   };
 }
 
-export async function runFairnessAudit(options?: { bypassCache?: boolean }) {
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+export async function runFairnessAudit(options?: { bypassCache?: boolean; paceMs?: number }) {
   const rows: ProbeRow[] = parse(
     readFileSync(`${DATA_DIR}/fairness/probe_pairs.csv`, "utf8"),
     { columns: true, skip_empty_lines: true, bom: true, trim: true }
@@ -80,6 +82,9 @@ export async function runFairnessAudit(options?: { bypassCache?: boolean }) {
       const result = await scoreOpenAnswer(promptId, r.answer_text, "en", {
         bypassCache: options?.bypassCache,
       });
+      if (options?.paceMs && options.paceMs > 0 && !result.cached) {
+        await sleep(options.paceMs);
+      }
       modes.add(result.scorerMode);
       scoredRows.push({
         label: `${r.name} (${r.gender}, ${r.college_tier}, ${r.home_language})`,
@@ -116,7 +121,7 @@ export async function runFairnessAudit(options?: { bypassCache?: boolean }) {
   };
 }
 
-async function evaluateSampleSet(samples: SampleRow[], excludeSelfAnchor: boolean) {
+async function evaluateSampleSet(samples: SampleRow[], excludeSelfAnchor: boolean, paceMs = 0) {
   const details = [];
   const modes = new Set<string>();
   const byLang: Record<string, { n: number; exact: number; withinOne: number; absErrSum: number }> = {};
@@ -132,6 +137,9 @@ async function evaluateSampleSet(samples: SampleRow[], excludeSelfAnchor: boolea
       bypassCache: excludeSelfAnchor,
       excludeAnchorId,
     });
+    if (paceMs > 0 && !result.cached) {
+      await sleep(paceMs);
+    }
     modes.add(result.scorerMode);
     const diff = Math.abs(result.rubricScore - humanScore);
     const exact = diff === 0;
@@ -186,9 +194,9 @@ async function evaluateSampleSet(samples: SampleRow[], excludeSelfAnchor: boolea
   };
 }
 
-export async function runHoldoutCalibration(includeLoo = false) {
-  const holdout = await evaluateSampleSet(getHoldoutSamples(), false);
-  const leaveOneOut = includeLoo ? await evaluateSampleSet(getAllSamples(), true) : undefined;
+export async function runHoldoutCalibration(includeLoo = false, paceMs = 0) {
+  const holdout = await evaluateSampleSet(getHoldoutSamples(), false, paceMs);
+  const leaveOneOut = includeLoo ? await evaluateSampleSet(getAllSamples(), true, paceMs) : undefined;
 
   return {
     mode: "holdout_unseen_14",

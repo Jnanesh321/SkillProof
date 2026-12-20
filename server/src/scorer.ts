@@ -211,12 +211,12 @@ export function buildGeminiRequest(
     retryReminder
   );
   return {
-    model: process.env.GEMINI_MODEL ?? "gemini-2.5-flash",
+    model: process.env.GEMINI_MODEL ?? "gemini-3.5-flash-lite",
     systemInstruction: { parts: [{ text: systemPrompt }] },
     contents: [{ role: "user" as const, parts: [{ text: userPrompt }] }],
     generationConfig: {
       temperature: 0,
-      maxOutputTokens: 400,
+      maxOutputTokens: 600,
       responseMimeType: "application/json",
     },
   };

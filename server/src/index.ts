@@ -537,13 +537,15 @@ app.post("/api/verify/raw", handleVerifyRaw);
 // --- M5: Live Fairness Audit & Coverage ---
 app.post("/api/fairness/run", async (req, res) => {
   const bypassCache = req.query.fresh === "true" || req.body?.fresh === true;
-  const report = await runFairnessAudit({ bypassCache });
+  const paceMs = Number(req.query.paceMs ?? req.body?.paceMs ?? 0) || 0;
+  const report = await runFairnessAudit({ bypassCache, paceMs });
   res.json(report);
 });
 
 app.get("/api/fairness/calibration", async (req, res) => {
   const includeLoo = req.query.loo === "true" || req.query.mode === "both";
-  const cal = await runHoldoutCalibration(includeLoo);
+  const paceMs = Number(req.query.paceMs ?? 0) || 0;
+  const cal = await runHoldoutCalibration(includeLoo, paceMs);
   res.json(cal);
 });
 
