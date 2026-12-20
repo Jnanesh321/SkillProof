@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import QRCode from "qrcode";
+import { apiUrl } from "../lib/api";
 import translations from "../i18n/translations.json";
 import { IconAlertCircle, IconCheckCircle, IconDownload } from "../components/Icons";
 import type { Lang } from "../components/Navbar";
@@ -117,7 +118,7 @@ export function VerifyPage({
     setTampered(false);
     setTamperCheck(null);
     try {
-      const res = await fetch(`/api/credentials/verify/${encodeURIComponent(id.trim())}`);
+      const res = await fetch(apiUrl(`/api/credentials/verify/${encodeURIComponent(id.trim())}`));
       const data = (await res.json()) as VerifyResult;
       if (!res.ok) {
         setRecord(null);
@@ -149,7 +150,7 @@ export function VerifyPage({
     setLoading(true);
     try {
       const mutated = mutateJwsSignature(record.jws);
-      const res = await fetch("/api/credentials/verify-raw", {
+      const res = await fetch(apiUrl("/api/credentials/verify-raw"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ jws: mutated }),
@@ -193,7 +194,7 @@ export function VerifyPage({
     setLoading(true);
     setExternalResult(null);
     try {
-      const res = await fetch("/api/credentials/verify-raw", {
+      const res = await fetch(apiUrl("/api/credentials/verify-raw"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ jws: externalJws.trim() }),

@@ -7,10 +7,11 @@ import {
   KeyObject,
 } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { CompactSign, compactVerify, exportJWK, JWK } from "jose";
 
-const KEY_DIR = resolve(process.cwd(), ".keys");
+const KEY_DIR = resolve(dirname(fileURLToPath(import.meta.url)), "..", ".keys");
 export const KEY_ID = "skillproof-ed25519-1";
 
 function loadKeys(): { priv: KeyObject; pub: KeyObject } {

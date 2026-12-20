@@ -1,7 +1,6 @@
 import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
 import { parse } from "csv-parse/sync";
-import { DATA_DIR, pool } from "./db.js";
+import { DATA_DIR, SCHEMA_PATH, pool } from "./db.js";
 
 const csv = (f: string): Record<string, string>[] =>
   parse(readFileSync(`${DATA_DIR}/${f}`, "utf8"), {
@@ -54,7 +53,7 @@ const PROMPT_SKILL_MAP: Record<string, { skill_id: string; is_followup: boolean 
 
 async function main() {
   console.log(`Seeding from: ${DATA_DIR}`);
-  await pool.query(readFileSync(resolve(process.cwd(), "schema.sql"), "utf8"));
+  await pool.query(readFileSync(SCHEMA_PATH, "utf8"));
 
   // 1. Skills (32)
   for (const r of csv("skills/taxonomy.csv")) {

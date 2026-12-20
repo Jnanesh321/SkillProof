@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { apiUrl } from "../lib/api";
 import translations from "../i18n/translations.json";
 import type { Lang } from "../components/Navbar";
 
@@ -62,7 +63,7 @@ export function FairnessPage({ lang }: { lang: Lang }) {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    fetch("/api/fairness/latest")
+    fetch(apiUrl("/api/fairness/latest"))
       .then((r) => {
         if (!r.ok) throw new Error(`HTTP ${r.status}`);
         return r.json();
@@ -73,7 +74,7 @@ export function FairnessPage({ lang }: { lang: Lang }) {
       })
       .catch((e) => setError(e instanceof Error ? e.message : "Failed to load fairness data"));
 
-    fetch("/api/fairness/calibration")
+    fetch(apiUrl("/api/fairness/calibration"))
       .then((r) => (r.ok ? r.json() : null))
       .then((c) => {
         if (c) setCalibration(c);
@@ -85,7 +86,7 @@ export function FairnessPage({ lang }: { lang: Lang }) {
     setRunning(true);
     setError(null);
     try {
-      const res = await fetch("/api/fairness/run", { method: "POST" });
+      const res = await fetch(apiUrl("/api/fairness/run"), { method: "POST" });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
       setReport(data);

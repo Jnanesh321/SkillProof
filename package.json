@@ -4,8 +4,10 @@
   "workspaces": ["server", "web"],
   "scripts": {
     "dev": "concurrently -n api,web \"npm run dev -w server\" \"npm run dev -w web\"",
+    "build": "npm run build -w server && npm run build -w web",
     "db:up": "docker compose up -d db",
     "db:seed": "npm run seed -w server",
+    "db:push": "npm run db:push -w server",
     "typecheck": "npm run typecheck -w server && npm run typecheck -w web"
   },
   "devDependencies": { "concurrently": "^9.1.0" }

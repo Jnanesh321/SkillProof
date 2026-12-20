@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { apiUrl } from "./lib/api";
 import { Navbar, type Lang, type Tab } from "./components/Navbar";
 import { LoopProgressBar } from "./components/LoopProgressBar";
 import { LoginModal, type AuthUser, type SessionRole } from "./components/LoginModal";
@@ -90,7 +91,7 @@ export default function App() {
 
   // Load health status & restore blind session token if present
   useEffect(() => {
-    fetch("/api/health")
+    fetch(apiUrl("/api/health"))
       .then((r) => r.json())
       .then((d) =>
         setEngineLabel(
@@ -108,7 +109,7 @@ export default function App() {
       return;
     }
 
-    fetch("/api/auth/me", {
+    fetch(apiUrl("/api/auth/me"), {
       headers: { Authorization: `Bearer ${savedToken}` },
     })
       .then((r) => (r.ok ? r.json() : null))
@@ -175,7 +176,7 @@ export default function App() {
   }) {
     const token = localStorage.getItem(TOKEN_KEY);
     if (!token) return;
-    await fetch("/api/auth/preferences", {
+    await fetch(apiUrl("/api/auth/preferences"), {
       method: "PATCH",
       headers: {
         "Content-Type": "application/json",

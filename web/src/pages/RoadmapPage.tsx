@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { apiUrl } from "../lib/api";
 import type { Lang } from "../components/Navbar";
 
 type RoadmapResponse = {
@@ -56,7 +57,7 @@ export function RoadmapPage({
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch("/api/roadmap/generate", {
+      const res = await fetch(apiUrl("/api/roadmap/generate"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

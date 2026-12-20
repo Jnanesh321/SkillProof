@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { apiUrl } from "../lib/api";
 
 type Preset = {
   query_id: string;
@@ -74,7 +75,7 @@ export function RecruiterPage() {
     params.set("limit", "10");
 
     try {
-      const res = await fetch(`/api/recruiter/search?${params.toString()}`);
+      const res = await fetch(apiUrl(`/api/recruiter/search?${params.toString()}`));
       if (!res.ok) throw new Error(`Search failed (HTTP ${res.status})`);
       const data = (await res.json()) as { candidates?: unknown };
       if (!Array.isArray(data.candidates)) throw new Error("Search response is invalid");
@@ -101,7 +102,7 @@ export function RecruiterPage() {
       setPresetsLoading(true);
       setPresetError(null);
       try {
-        const res = await fetch("/api/recruiter/presets", { signal: controller.signal });
+        const res = await fetch(apiUrl("/api/recruiter/presets"), { signal: controller.signal });
         if (!res.ok) throw new Error(`Could not load recruiter presets (HTTP ${res.status})`);
         const data = (await res.json()) as { presets?: unknown };
         if (!Array.isArray(data.presets)) throw new Error("Recruiter presets response is invalid");
@@ -138,7 +139,7 @@ export function RecruiterPage() {
     setGrowthError(null);
     setSelectedGrowth(null);
     try {
-      const res = await fetch(`/api/learners/${encodeURIComponent(learnerId)}/growth`);
+      const res = await fetch(apiUrl(`/api/learners/${encodeURIComponent(learnerId)}/growth`));
       if (!res.ok) throw new Error(`Could not load growth timeline (HTTP ${res.status})`);
       const data = (await res.json()) as GrowthData;
       if (!Array.isArray(data.summary) || !Array.isArray(data.timeline)) {

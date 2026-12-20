@@ -4,7 +4,10 @@
   "type": "module",
   "scripts": {
     "dev": "tsx watch src/index.ts",
+    "build": "tsc -p tsconfig.build.json",
+    "start": "node dist/index.js",
     "seed": "tsx src/seed.ts",
+    "db:push": "tsx src/seed.ts",
     "test": "tsx src/credential.test.ts && tsx test/blindness.test.ts && tsx test/null_ordering.test.ts",
     "typecheck": "tsc --noEmit"
   },

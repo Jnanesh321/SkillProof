@@ -25,7 +25,24 @@ import recruiterRouter from "./routes/recruiter.js";
 import authRouter from "./routes/auth.js";
 
 const app = express();
-app.use(cors(), express.json({ limit: "256kb" }));
+const rawCors = process.env.CORS_ORIGIN?.trim();
+const allowedOrigins =
+  !rawCors || rawCors === "*"
+    ? "*"
+    : rawCors.split(",").map((s) => s.trim()).filter(Boolean);
+
+app.use(
+  cors({
+    origin: (origin, cb) => {
+      if (allowedOrigins === "*" || !origin || allowedOrigins.includes(origin)) {
+        cb(null, true);
+      } else {
+        cb(new Error("Not allowed by CORS"));
+      }
+    },
+  }),
+  express.json({ limit: "256kb" })
+);
 
 // --- Health ---
 app.get("/api/health", async (_req, res) => {
@@ -577,5 +594,5 @@ app.use((err: unknown, _req: express.Request, res: express.Response, _next: expr
   res.status(500).json({ error: "internal_server_error" });
 });
 
-const port = Number(process.env.PORT ?? 4000);
+const port = Number(process.env.PORT) || 4000;
 app.listen(port, () => console.log(`api on :${port}`));

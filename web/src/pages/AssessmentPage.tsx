@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { apiUrl } from "../lib/api";
 import translations from "../i18n/translations.json";
 import { IconMic } from "../components/Icons";
 import type { Lang } from "../components/Navbar";
@@ -182,7 +183,7 @@ export function AssessmentPage({
     let lastResult: AnswerResult | null = null;
     for (const item of current) {
       try {
-        const res = await fetch("/api/assess/answer", {
+        const res = await fetch(apiUrl("/api/assess/answer"), {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
@@ -278,7 +279,7 @@ export function AssessmentPage({
       setListening(false);
     }
     try {
-      const res = await fetch("/api/assess/start", {
+      const res = await fetch(apiUrl("/api/assess/start"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -325,7 +326,7 @@ export function AssessmentPage({
       if (typeof navigator !== "undefined" && !navigator.onLine) {
         throw new TypeError("Offline");
       }
-      const res = await fetch("/api/assess/answer", {
+      const res = await fetch(apiUrl("/api/assess/answer"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -357,7 +358,7 @@ export function AssessmentPage({
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch("/api/credentials/issue", {
+      const res = await fetch(apiUrl("/api/credentials/issue"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ learnerId, roleId }),
