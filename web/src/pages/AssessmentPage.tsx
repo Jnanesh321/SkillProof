@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import translations from "../i18n/translations.json";
+import { IconMic } from "../components/Icons";
 import type { Lang } from "../components/Navbar";
 
 type NextPayload = {
@@ -75,7 +76,6 @@ const ROLES = [
   { id: "J08", label: "J08 · Backend Trainee" },
 ];
 
-// Demo answers drawn directly from data/answers/sample_answers.csv (A001, A008, A007)
 const SAMPLE_ANSWERS: Record<"en" | "kn" | "hi", string> = {
   en: "Think of the index at the back of a textbook. Without it you read every page to find a topic. With it you jump straight to the page. A database index is the same: a sorted shortcut so searches over lakhs of orders are quick. The cost is a bit more space and slower writes, so we index only what we search often, like customer phone.",
   kn: "ಇಂಡೆಕ್ಸ್ ಎಂದರೆ ಪುಸ್ತಕದ ಹಿಂದಿನ ಪಟ್ಟಿ ಇದ್ದಂತೆ. ಅದರಿಂದ ನಮಗೆ ಬೇಕಾದ ಪುಟ ನೇರವಾಗಿ ಸಿಗುತ್ತದೆ. ಡೇಟಾಬೇಸ್‌ನಲ್ಲಿ ಹುಡುಕಾಟ ವೇಗವಾಗುತ್ತದೆ, ಆದರೆ ಸ್ವಲ್ಪ ಹೆಚ್ಚು ಜಾಗ ಬೇಕಾಗುತ್ತದೆ.",
@@ -146,11 +146,9 @@ export function AssessmentPage({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Offline-resilient queue state
   const [queue, setQueue] = useState<QueuedSubmission[]>(() => readQueue());
   const [syncing, setSyncing] = useState(false);
 
-  // Voice input state
   const [listening, setListening] = useState(false);
   const [speechError, setSpeechError] = useState<string | null>(null);
   const recognitionRef = useRef<BrowserSpeechRecognition | null>(null);
@@ -340,7 +338,6 @@ export function AssessmentPage({
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       setResult((await res.json()) as AnswerResult);
     } catch (e) {
-      // Queue idempotently on offline / network TypeError
       if ((typeof navigator !== "undefined" && !navigator.onLine) || e instanceof TypeError) {
         const nextQueue = [...readQueue(), payload];
         writeQueue(nextQueue);
@@ -381,17 +378,17 @@ export function AssessmentPage({
     <section style={{ display: "grid", gap: 12 }}>
       {queue.length > 0 && (
         <div
+          className="sp-card"
           style={{
-            ...card,
-            borderColor: "#d97706",
-            background: "#fffbeb",
-            color: "#92400e",
+            borderColor: "var(--sp-warn-border)",
+            background: "var(--sp-warn-bg)",
+            color: "var(--sp-warn)",
             display: "flex",
             flexWrap: "wrap",
             justifyContent: "space-between",
             alignItems: "center",
             gap: 8,
-            fontSize: 12,
+            fontSize: 12.5,
           }}
         >
           <span>
@@ -401,32 +398,25 @@ export function AssessmentPage({
             type="button"
             onClick={() => void syncQueue()}
             disabled={syncing}
-            style={{
-              padding: "4px 10px",
-              borderRadius: 6,
-              border: "1px solid #d97706",
-              background: "#fff",
-              color: "#92400e",
-              fontSize: 12,
-              fontWeight: 600,
-              cursor: "pointer",
-            }}
+            className="sp-btn"
+            style={{ borderColor: "var(--sp-warn-border)", color: "var(--sp-warn)" }}
           >
             {syncing ? "Syncing…" : "Sync Now"}
           </button>
         </div>
       )}
 
-      <div style={card}>
+      <div className="sp-card">
         <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
           <label htmlFor="learner-id-input" style={{ fontSize: 12, fontWeight: 600 }}>
             Learner:{" "}
             <input
               id="learner-id-input"
               name="learnerId"
+              className="sp-mono"
               value={learnerId}
               onChange={(e) => setLearnerId(e.target.value.trim() || "L001")}
-              style={{ width: 68, padding: "5px 7px", border: "1px solid #cbd5e1", borderRadius: 6, fontSize: 13 }}
+              style={{ width: 74, padding: "5px 7px", fontSize: 13 }}
             />
           </label>
           <select
@@ -435,7 +425,7 @@ export function AssessmentPage({
             aria-label="Target role"
             value={roleId}
             onChange={(e) => setRoleId(e.target.value)}
-            style={{ width: "100%", boxSizing: "border-box", padding: "7px 8px", border: "1px solid #cbd5e1", borderRadius: 6, fontSize: 13, background: "#fff" }}
+            style={{ width: "100%", padding: "7px 8px", fontSize: 13 }}
           >
             {ROLES.map((r) => (
               <option key={r.id} value={r.id}>{r.label}</option>
@@ -443,49 +433,71 @@ export function AssessmentPage({
           </select>
         </div>
 
-        <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 8 }}>
-          <button onClick={() => loadNext()} disabled={loading} style={btnPrimary}>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 10 }}>
+          <button type="button" onClick={() => void loadNext()} disabled={loading} className="sp-btn sp-btn-primary">
             {step ? t.next_item : t.start_assessment}
           </button>
-          <button onClick={() => loadNext("P1")} disabled={loading} style={btnAccent}>
+          <button type="button" onClick={() => void loadNext("P1")} disabled={loading} className="sp-btn sp-btn-accent">
             {t.try_open}
           </button>
-          <button onClick={issueCredential} disabled={loading} style={btnSecondary}>
+          <button type="button" onClick={() => void issueCredential()} disabled={loading} className="sp-btn">
             {t.issue_credential}
           </button>
         </div>
 
         {step && (
-          <div style={{ marginTop: 8, fontSize: 11, color: "#475569" }}>
-            Adaptive θ: <strong>{step.theta.toFixed(2)}</strong> · Recall items cap at Level 2; open explanations unlock Level 3–4.
+          <div style={{ marginTop: 8, fontSize: 11.5, color: "var(--sp-text-muted)" }}>
+            Adaptive <span className="sp-mono">θ = {step.theta.toFixed(2)}</span> · Recall items cap at Level 2; open explanations unlock Level 3–4.
           </div>
         )}
       </div>
 
-      {error && <div style={{ ...card, borderColor: "#dc2626", color: "#991b1b", fontSize: 13 }}>Error: {error}</div>}
+      {error && (
+        <div
+          role="alert"
+          className="sp-card"
+          style={{
+            borderColor: "var(--sp-danger-border)",
+            background: "var(--sp-danger-bg)",
+            color: "var(--sp-danger)",
+            fontSize: 13,
+          }}
+        >
+          Error: {error}
+        </div>
+      )}
 
       {step && (
-        <div style={card}>
+        <div className="sp-card">
           <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: 6, marginBottom: 8 }}>
             <span style={{ fontWeight: 600, fontSize: 13 }}>
-              {step.kind === "item"
-                ? `${step.item?.item_id} · ${step.item?.skill_id} (${step.item?.type}, b=${step.item?.difficulty})`
-                : `${step.prompt?.prompt_id} · Open Explanation (${step.prompt?.skill_id})`}
+              {step.kind === "item" ? (
+                <>
+                  <span className="sp-mono">{step.item?.item_id}</span> ·{" "}
+                  <span className="sp-mono">{step.item?.skill_id}</span> ({step.item?.type},{" "}
+                  <span className="sp-mono">b={step.item?.difficulty}</span>)
+                </>
+              ) : (
+                <>
+                  <span className="sp-mono">{step.prompt?.prompt_id}</span> · Open Explanation (
+                  <span className="sp-mono">{step.prompt?.skill_id}</span>)
+                </>
+              )}
             </span>
-            <span style={badge}>
+            <span className="sp-badge sp-mono">
               source: {step.kind === "item" ? step.item?.source : step.prompt?.source}
             </span>
           </div>
 
           <pre
+            className={step.kind === "item" && step.item?.type === "predict_output" ? "sp-mono" : undefined}
             style={{
               whiteSpace: "pre-wrap",
-              background: "#f8fafc",
+              background: "var(--sp-surface-muted)",
               padding: 10,
-              borderRadius: 6,
-              border: "1px solid #e2e8f0",
-              fontFamily: step.kind === "item" && step.item?.type === "predict_output" ? "ui-monospace, monospace" : "inherit",
-              fontSize: 14,
+              borderRadius: 8,
+              border: "1px solid var(--sp-border)",
+              fontSize: 13.5,
               margin: "0 0 10px 0",
               overflowX: "auto",
             }}
@@ -495,9 +507,15 @@ export function AssessmentPage({
 
           {step.kind === "open_answer" && (
             <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginBottom: 8, alignItems: "center" }}>
-              <button type="button" onClick={() => loadSample("en")} style={samplePill}>{t.load_sample_en}</button>
-              <button type="button" onClick={() => loadSample("kn")} style={samplePill}>{t.load_sample_kn}</button>
-              <button type="button" onClick={() => loadSample("hi")} style={samplePill}>{t.load_sample_hi}</button>
+              <button type="button" onClick={() => loadSample("en")} className="sp-btn" style={{ padding: "3px 8px", fontSize: 11 }}>
+                {t.load_sample_en}
+              </button>
+              <button type="button" onClick={() => loadSample("kn")} className="sp-btn" style={{ padding: "3px 8px", fontSize: 11 }}>
+                {t.load_sample_kn}
+              </button>
+              <button type="button" onClick={() => loadSample("hi")} className="sp-btn" style={{ padding: "3px 8px", fontSize: 11 }}>
+                {t.load_sample_hi}
+              </button>
               <button
                 type="button"
                 onClick={toggleVoice}
@@ -507,23 +525,23 @@ export function AssessmentPage({
                     ? `Voice input (${SPEECH_LOCALE[lang]})`
                     : "SpeechRecognition is not supported in this browser (try Chrome or Edge)."
                 }
+                className={`sp-btn ${listening ? "" : "sp-btn-accent"}`}
                 style={{
-                  ...samplePill,
-                  borderColor: listening ? "#dc2626" : "#0f766e",
-                  background: listening ? "#fef2f2" : "#f0fdfa",
-                  color: listening ? "#991b1b" : "#0f766e",
-                  fontWeight: 600,
-                  opacity: speechSupported ? 1 : 0.55,
-                  cursor: speechSupported ? "pointer" : "not-allowed",
+                  padding: "3px 9px",
+                  fontSize: 11,
+                  borderColor: listening ? "var(--sp-danger-border)" : undefined,
+                  background: listening ? "var(--sp-danger-bg)" : undefined,
+                  color: listening ? "var(--sp-danger)" : undefined,
                 }}
               >
+                <IconMic size={12} />
                 {listening ? `Stop Mic (${SPEECH_LOCALE[lang]})` : "Speak Answer (Mic)"}
               </button>
             </div>
           )}
 
           {speechError && (
-            <div style={{ fontSize: 11, color: "#991b1b", marginBottom: 6 }}>{speechError}</div>
+            <div style={{ fontSize: 11.5, color: "var(--sp-danger)", marginBottom: 6 }}>{speechError}</div>
           )}
 
           <textarea
@@ -539,13 +557,18 @@ export function AssessmentPage({
                 ? "Explain in your own words (English / ಕನ್ನಡ / हिन्दी)…"
                 : "Type your answer…"
             }
-            style={{ width: "100%", boxSizing: "border-box", padding: 8, borderRadius: 6, border: "1px solid #cbd5e1", fontSize: 14 }}
+            style={{ width: "100%", padding: 9, fontSize: 14 }}
           />
           <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 6, marginTop: 8 }}>
-            <small style={{ color: "#64748b" }}>
-              Signals: blurs={blurCountRef.current}, pastes={pasteCountRef.current} (advisory only)
+            <small className="sp-mono" style={{ color: "var(--sp-text-muted)", fontSize: 11 }}>
+              signals: blurs={blurCountRef.current}, pastes={pasteCountRef.current} (advisory only)
             </small>
-            <button onClick={submitAnswer} disabled={loading || !answer.trim()} style={btnPrimary}>
+            <button
+              type="button"
+              onClick={() => void submitAnswer()}
+              disabled={loading || !answer.trim()}
+              className="sp-btn sp-btn-primary"
+            >
               {loading ? t.scoring : t.submit_answer}
             </button>
           </div>
@@ -553,21 +576,37 @@ export function AssessmentPage({
       )}
 
       {result && (
-        <div style={{ ...card, borderColor: "#0f766e", borderLeft: "4px solid #0f766e", background: "#f0fdfa" }}>
+        <div
+          className="sp-card"
+          style={{
+            borderColor: "var(--sp-accent-border)",
+            borderLeft: "4px solid var(--sp-accent)",
+            background: "var(--sp-accent-bg)",
+          }}
+        >
           <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center", marginBottom: 8 }}>
-            <strong style={{ fontSize: 15, color: "#0f172a", background: "#ccfbf1", padding: "3px 10px", borderRadius: 6 }}>
+            <strong
+              style={{
+                fontSize: 15,
+                color: "var(--sp-text)",
+                background: "var(--sp-surface)",
+                border: "1px solid var(--sp-accent-border)",
+                padding: "3px 10px",
+                borderRadius: 6,
+              }}
+            >
               {t.levels[String(result.awardedLevel) as "0" | "1" | "2" | "3" | "4"]}
             </strong>
-            <span style={badge}>
+            <span className="sp-badge sp-mono">
               scorer: {result.scorerMode === "llm" ? "Live LLM" : result.scorerMode === "fallback" ? "Deterministic" : "Exact"}
               {result.cached ? " (cached)" : ""}
             </span>
-            {result.maxLevelCap === 2 && <span style={badge}>capped at L2 (recall)</span>}
-            {result.idempotentReplay && <span style={badge}>idempotent replay</span>}
+            {result.maxLevelCap === 2 && <span className="sp-badge">capped at L2 (recall)</span>}
+            {result.idempotentReplay && <span className="sp-badge">idempotent replay</span>}
           </div>
-          <p style={{ margin: "4px 0", fontSize: 13.5, color: "#1e293b", lineHeight: 1.45 }}>{result.reasoning}</p>
+          <p style={{ margin: "4px 0", fontSize: 13.5, lineHeight: 1.5 }}>{result.reasoning}</p>
           {result.evidenceQuotes?.length > 0 && (
-            <div style={{ fontSize: 13, color: "#0f172a", marginTop: 10, paddingLeft: 10, borderLeft: "3px solid #14b8a6" }}>
+            <div style={{ fontSize: 13, marginTop: 10, paddingLeft: 10, borderLeft: "3px solid var(--sp-accent)" }}>
               <strong>Evidence quotes:</strong>
               <ul style={{ margin: "4px 0 0 18px", padding: 0, fontWeight: 500, lineHeight: 1.5 }}>
                 {result.evidenceQuotes.map((q, i) => (
@@ -577,7 +616,17 @@ export function AssessmentPage({
             </div>
           )}
           {result.aiAdvisoryFlag && (
-            <div style={{ marginTop: 8, padding: 8, borderRadius: 6, background: "#fef3c7", fontSize: 12, color: "#92400e" }}>
+            <div
+              style={{
+                marginTop: 8,
+                padding: 8,
+                borderRadius: 6,
+                background: "var(--sp-warn-bg)",
+                border: "1px solid var(--sp-warn-border)",
+                fontSize: 12,
+                color: "var(--sp-warn)",
+              }}
+            >
               Advisory: {result.advisoryReason} (Never lowers your score.)
             </div>
           )}
@@ -586,56 +635,3 @@ export function AssessmentPage({
     </section>
   );
 }
-
-const card: React.CSSProperties = {
-  border: "1px solid #e2e8f0",
-  borderRadius: 8,
-  padding: 12,
-  background: "#fff",
-};
-const btnPrimary: React.CSSProperties = {
-  padding: "6px 12px",
-  borderRadius: 6,
-  border: "none",
-  background: "#0f172a",
-  color: "#fff",
-  fontSize: 12,
-  fontWeight: 600,
-  cursor: "pointer",
-};
-const btnAccent: React.CSSProperties = {
-  padding: "6px 10px",
-  borderRadius: 6,
-  border: "1px solid #0f766e",
-  background: "#f0fdfa",
-  color: "#0f766e",
-  fontSize: 12,
-  fontWeight: 600,
-  cursor: "pointer",
-};
-const btnSecondary: React.CSSProperties = {
-  padding: "6px 10px",
-  borderRadius: 6,
-  border: "1px solid #cbd5e1",
-  background: "#fff",
-  color: "#0f172a",
-  fontSize: 12,
-  cursor: "pointer",
-};
-const samplePill: React.CSSProperties = {
-  padding: "3px 8px",
-  borderRadius: 999,
-  border: "1px solid #cbd5e1",
-  background: "#f8fafc",
-  color: "#334155",
-  fontSize: 11,
-  cursor: "pointer",
-};
-const badge: React.CSSProperties = {
-  fontSize: 11,
-  padding: "2px 6px",
-  borderRadius: 999,
-  border: "1px solid #cbd5e1",
-  background: "#f8fafc",
-  color: "#334155",
-};

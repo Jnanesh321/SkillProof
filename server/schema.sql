@@ -1,6 +1,6 @@
 -- SkillProof PostgreSQL 14+ Schema (idempotent reset for dev/seed)
 DROP VIEW IF EXISTS v_blind_learners;
-DROP TABLE IF EXISTS fairness_runs, score_cache, credentials, skill_evidence,
+DROP TABLE IF EXISTS blind_auth, fairness_runs, score_cache, credentials, skill_evidence,
   attempts, learner_audit_pii, learners, prompts, resources, role_skills,
   roles, items, skills CASCADE;
 
@@ -154,6 +154,17 @@ CREATE TABLE fairness_runs (
   n_probes    INT  NOT NULL,
   max_delta   INT  NOT NULL,
   results     JSONB NOT NULL,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- Blind auth credentials (ZERO PII: scrypt-hashed 4-digit PIN + opaque handle)
+CREATE TABLE blind_auth (
+  auth_id     TEXT PRIMARY KEY,
+  role        TEXT NOT NULL CHECK (role IN ('learner','recruiter','judge')),
+  learner_id  TEXT REFERENCES learners(learner_id) ON DELETE CASCADE,
+  handle      TEXT NOT NULL UNIQUE,
+  pin_hash    TEXT NOT NULL,
+  pin_salt    TEXT NOT NULL,
   created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 

@@ -22,6 +22,7 @@ import { generateRoadmap } from "./roadmap.js";
 import { getCoverageStats, runFairnessAudit, runHoldoutCalibration } from "./fairness.js";
 import catalogRouter from "./routes/catalog.js";
 import recruiterRouter from "./routes/recruiter.js";
+import authRouter from "./routes/auth.js";
 
 const app = express();
 app.use(cors(), express.json({ limit: "256kb" }));
@@ -46,6 +47,7 @@ app.get("/api/health", async (_req, res) => {
 
 app.use("/api", catalogRouter);
 app.use("/api", recruiterRouter);
+app.use("/api", authRouter);
 
 // --- M1: Adaptive Assessment & Explainable Open-Answer Scoring ---
 const StartSchema = z.object({
@@ -336,8 +338,21 @@ app.get("/api/profile/:learnerId", async (req, res) => {
 
 // --- M2: Gap Map & Week-by-Week Roadmap ---
 app.post("/api/roadmap/generate", async (req, res) => {
-  const { learnerId = "L001", roleId, preferredLang } = req.body ?? {};
-  const plan = await generateRoadmap(String(learnerId), roleId, preferredLang);
+  const { learnerId = "L001", roleId, preferredLang, preferredLanguage, weeklyHours, lowDataOnly } = req.body ?? {};
+  const parsedHours =
+    typeof weeklyHours === "number"
+      ? weeklyHours
+      : typeof weeklyHours === "string" && weeklyHours.trim()
+        ? Number(weeklyHours)
+        : undefined;
+  const parsedLowData =
+    typeof lowDataOnly === "boolean" ? lowDataOnly : undefined;
+  const plan = await generateRoadmap(
+    String(learnerId),
+    roleId,
+    preferredLang ?? preferredLanguage,
+    { weeklyHours: parsedHours, lowDataOnly: parsedLowData }
+  );
   if (!plan) return res.status(404).json({ error: "learner_not_found" });
   res.json(plan);
 });
@@ -345,7 +360,20 @@ app.post("/api/roadmap/generate", async (req, res) => {
 app.get("/api/roadmap/:learnerId", async (req, res) => {
   const roleId = typeof req.query.roleId === "string" ? req.query.roleId : undefined;
   const preferredLang = typeof req.query.lang === "string" ? req.query.lang : undefined;
-  const plan = await generateRoadmap(req.params.learnerId, roleId, preferredLang);
+  const weeklyHours =
+    typeof req.query.weeklyHours === "string" && req.query.weeklyHours.trim()
+      ? Number(req.query.weeklyHours)
+      : undefined;
+  const lowDataOnly =
+    req.query.lowDataOnly === "true"
+      ? true
+      : req.query.lowDataOnly === "false"
+        ? false
+        : undefined;
+  const plan = await generateRoadmap(req.params.learnerId, roleId, preferredLang, {
+    weeklyHours,
+    lowDataOnly,
+  });
   if (!plan) return res.status(404).json({ error: "learner_not_found" });
   res.json(plan);
 });

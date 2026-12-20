@@ -1,31 +1,39 @@
 import React from "react";
 import translations from "../i18n/translations.json";
+import { IconLogOut, IconSliders, IconUser } from "./Icons";
+import type { AuthUser } from "./LoginModal";
 
 export type Lang = "en" | "kn" | "hi";
-export type Tab = "learner" | "verify" | "recruiter" | "fairness";
-export type LearnerSection = "assess" | "roadmap";
+export type Tab = "assess" | "roadmap" | "verify" | "recruiter" | "fairness";
 
 interface NavbarProps {
   activeTab: Tab;
+  allowedTabs: Tab[];
   onTabChange: (tab: Tab) => void;
-  learnerSection: LearnerSection;
-  onLearnerSectionChange: (section: LearnerSection) => void;
   lang: Lang;
   onLangChange: (lang: Lang) => void;
   engineLabel: string;
+  user: AuthUser | null;
+  prefsOpen: boolean;
+  onTogglePrefs: () => void;
+  onOpenAuth: () => void;
+  onSignOut: () => void;
 }
 
 export const Navbar: React.FC<NavbarProps> = ({
   activeTab,
+  allowedTabs,
   onTabChange,
-  learnerSection,
-  onLearnerSectionChange,
   lang,
   onLangChange,
   engineLabel,
+  user,
+  prefsOpen,
+  onTogglePrefs,
+  onOpenAuth,
+  onSignOut,
 }) => {
   const t = translations[lang];
-  const tabs: Tab[] = ["learner", "verify", "recruiter", "fairness"];
 
   return (
     <header style={{ marginBottom: 12 }}>
@@ -40,107 +48,121 @@ export const Navbar: React.FC<NavbarProps> = ({
         }}
       >
         <div style={{ minWidth: 0 }}>
-          <h1 style={{ margin: 0, fontSize: 20, color: "#0f172a", letterSpacing: -0.3 }}>
-            SkillProof
-          </h1>
-          <div style={{ fontSize: 12, color: "#475569", marginTop: 2 }}>{t.tagline}</div>
-          <div style={{ marginTop: 4, display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center" }}>
+          <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
+            <h1 style={{ margin: 0, fontSize: 20, letterSpacing: -0.4 }}>SkillProof</h1>
             <span
               style={{
                 fontSize: 11,
                 fontWeight: 600,
                 padding: "2px 8px",
                 borderRadius: 999,
-                background: engineLabel.includes("Live") ? "#dcfce7" : "#e0f2fe",
-                color: engineLabel.includes("Live") ? "#166534" : "#075985",
-                border: engineLabel.includes("Live") ? "1px solid #86efac" : "1px solid #7dd3fc",
+                background: engineLabel.includes("Live")
+                  ? "var(--sp-success-bg)"
+                  : "var(--sp-accent-bg)",
+                color: engineLabel.includes("Live")
+                  ? "var(--sp-success)"
+                  : "var(--sp-accent)",
+                border: engineLabel.includes("Live")
+                  ? "1px solid var(--sp-success-border)"
+                  : "1px solid var(--sp-accent-border)",
               }}
             >
               {engineLabel}
             </span>
           </div>
+          <div style={{ fontSize: 12, color: "var(--sp-text-muted)", marginTop: 2 }}>
+            {t.tagline}
+          </div>
         </div>
 
-        <div style={{ display: "flex", gap: 4, flexShrink: 0 }} role="group" aria-label="Language">
-          {(["en", "kn", "hi"] as Lang[]).map((code) => (
-            <button
-              key={code}
-              onClick={() => onLangChange(code)}
-              style={{
-                padding: "4px 8px",
-                fontSize: 12,
-                fontWeight: lang === code ? 600 : 400,
-                borderRadius: 6,
-                border: lang === code ? "1px solid #0f172a" : "1px solid #cbd5e1",
-                background: lang === code ? "#0f172a" : "#fff",
-                color: lang === code ? "#fff" : "#334155",
-                cursor: "pointer",
-              }}
-            >
-              {code === "en" ? "EN" : code === "kn" ? "ಕನ್ನಡ" : "हिन्दी"}
-            </button>
-          ))}
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 5, alignItems: "center" }}>
+          <div style={{ display: "flex", gap: 3 }} role="group" aria-label="Language">
+            {(["en", "kn", "hi"] as Lang[]).map((code) => (
+              <button
+                key={code}
+                type="button"
+                onClick={() => onLangChange(code)}
+                className={`sp-btn ${lang === code ? "sp-btn-primary" : ""}`}
+                style={{ padding: "4px 8px", fontSize: 11.5 }}
+              >
+                {code === "en" ? "EN" : code === "kn" ? "ಕನ್ನಡ" : "हिन्दी"}
+              </button>
+            ))}
+          </div>
+          <button
+            type="button"
+            onClick={onTogglePrefs}
+            className={`sp-btn ${prefsOpen ? "sp-btn-accent" : ""}`}
+            style={{ padding: "4px 8px", fontSize: 11.5 }}
+          >
+            <IconSliders size={13} /> Customize
+          </button>
         </div>
       </div>
 
-      <nav
-        aria-label="Main navigation"
+      <div
         style={{
           display: "flex",
           flexWrap: "wrap",
-          gap: 6,
-          paddingBottom: 6,
-          borderBottom: "1px solid #cbd5e1",
+          justifyContent: "space-between",
+          alignItems: "center",
+          gap: 8,
+          paddingBottom: 8,
+          borderBottom: "1px solid var(--sp-border)",
         }}
       >
-        {tabs.map((tab) => (
-          <button
-            key={tab}
-            onClick={() => onTabChange(tab)}
-            style={{
-              padding: "6px 10px",
-              fontSize: 12,
-              fontWeight: activeTab === tab ? 600 : 500,
-              borderRadius: 6,
-              border: "none",
-              background: activeTab === tab ? "#0f172a" : "#e2e8f0",
-              color: activeTab === tab ? "#fff" : "#0f172a",
-              cursor: "pointer",
-              whiteSpace: "nowrap",
-            }}
-          >
-            {t.tabs[tab]}
-          </button>
-        ))}
-      </nav>
-
-      {activeTab === "learner" && (
-        <nav
-          aria-label="Learner views"
-          style={{ display: "flex", flexWrap: "wrap", gap: 6, paddingTop: 8 }}
-        >
-          {(["assess", "roadmap"] as LearnerSection[]).map((section) => (
+        <nav style={{ display: "flex", flexWrap: "wrap", gap: 5 }}>
+          {allowedTabs.map((tab) => (
             <button
-              key={section}
+              key={tab}
               type="button"
-              onClick={() => onLearnerSectionChange(section)}
-              aria-current={learnerSection === section ? "page" : undefined}
-              style={{
-                padding: "5px 9px",
-                fontSize: 12,
-                borderRadius: 6,
-                border: "1px solid #cbd5e1",
-                background: learnerSection === section ? "#fff" : "transparent",
-                color: "#334155",
-                cursor: "pointer",
-                whiteSpace: "nowrap",
-              }}
+              onClick={() => onTabChange(tab)}
+              className={`sp-btn ${activeTab === tab ? "sp-btn-primary" : ""}`}
+              style={{ padding: "5px 10px", fontSize: 12 }}
             >
-              {t.learnerSections[section]}
+              {tab === "assess" || tab === "roadmap" ? t.learnerSections[tab] : t.tabs[tab]}
             </button>
           ))}
         </nav>
-      )}
+
+        <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+          {user ? (
+            <>
+              <span className="sp-badge sp-mono" title={`Role: ${user.role}`}>
+                <IconUser size={12} />
+                {user.handle} ({user.role})
+              </span>
+              <button
+                type="button"
+                onClick={onOpenAuth}
+                className="sp-btn"
+                style={{ padding: "4px 8px", fontSize: 11 }}
+              >
+                Switch Role
+              </button>
+              <button
+                type="button"
+                onClick={onSignOut}
+                className="sp-btn"
+                aria-label="Sign out"
+                title="Sign out"
+                style={{ padding: "4px 8px", fontSize: 11 }}
+              >
+                <IconLogOut size={12} />
+              </button>
+            </>
+          ) : (
+            <button
+              type="button"
+              onClick={onOpenAuth}
+              className="sp-btn sp-btn-primary"
+              style={{ padding: "4px 10px", fontSize: 11.5 }}
+            >
+              Sign In
+            </button>
+          )}
+        </div>
+      </div>
     </header>
   );
 };

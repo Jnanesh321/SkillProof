@@ -42,28 +42,39 @@ export function FairnessPage({ lang }: { lang: Lang }) {
   const [coverage, setCoverage] = useState<Coverage | null>(null);
   const [calibration, setCalibration] = useState<CalibrationReport | null>(null);
   const [running, setRunning] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     fetch("/api/fairness/latest")
-      .then((r) => r.json())
+      .then((r) => {
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        return r.json();
+      })
       .then((d) => {
         if (d.latest) setReport(d.latest);
         if (d.coverage) setCoverage(d.coverage);
       })
-      .catch(() => {});
+      .catch((e) => setError(e instanceof Error ? e.message : "Failed to load fairness data"));
+
     fetch("/api/fairness/calibration")
-      .then((r) => r.json())
-      .then((c) => setCalibration(c))
+      .then((r) => (r.ok ? r.json() : null))
+      .then((c) => {
+        if (c) setCalibration(c);
+      })
       .catch(() => {});
   }, []);
 
   async function runAudit() {
     setRunning(true);
+    setError(null);
     try {
       const res = await fetch("/api/fairness/run", { method: "POST" });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
       setReport(data);
       if (data.coverage) setCoverage(data.coverage);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Fairness run failed");
     } finally {
       setRunning(false);
     }
@@ -71,58 +82,63 @@ export function FairnessPage({ lang }: { lang: Lang }) {
 
   return (
     <section style={{ display: "grid", gap: 12 }}>
-      <div style={{ ...card, borderLeft: report?.passed ? "4px solid #16a34a" : "4px solid #cbd5e1" }}>
+      {error && (
+        <div
+          role="alert"
+          className="sp-card"
+          style={{
+            borderColor: "var(--sp-danger-border)",
+            background: "var(--sp-danger-bg)",
+            color: "var(--sp-danger)",
+            fontSize: 13,
+          }}
+        >
+          {error}
+        </div>
+      )}
+
+      <div
+        className="sp-card"
+        style={{
+          borderLeft: report?.passed ? "4px solid var(--sp-success)" : "4px solid var(--sp-border-strong)",
+        }}
+      >
         <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
           <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
             <strong style={{ fontSize: 14 }}>Blind Probe Fairness Audit</strong>
             {report && (
               <span
+                className="sp-badge sp-mono"
                 style={{
-                  padding: "3px 10px",
-                  borderRadius: 999,
-                  fontSize: 11,
                   fontWeight: 700,
-                  background: report.passed ? "#dcfce7" : "#fee2e2",
-                  color: report.passed ? "#166534" : "#991b1b",
-                  border: report.passed ? "1px solid #86efac" : "1px solid #fca5a5",
+                  background: report.passed ? "var(--sp-success-bg)" : "var(--sp-danger-bg)",
+                  color: report.passed ? "var(--sp-success)" : "var(--sp-danger)",
+                  borderColor: report.passed ? "var(--sp-success-border)" : "var(--sp-danger-border)",
                 }}
               >
                 {report.passed ? "PASSED" : "CHECK"} · maxDelta = {report.maxDelta}
               </span>
             )}
           </div>
-          <button onClick={runAudit} disabled={running} style={btnPrimary}>
+          <button type="button" onClick={() => void runAudit()} disabled={running} className="sp-btn sp-btn-primary">
             {running ? "Running…" : t.run_audit}
           </button>
         </div>
-        <div style={{ fontSize: 11, color: "#64748b", marginTop: 4 }}>
-          Identical answers across Asha / Kunal / Imran / Neha (`probe_pairs.csv`)
+        <div style={{ fontSize: 11.5, color: "var(--sp-text-muted)", marginTop: 4 }}>
+          Identical answers across Asha / Kunal / Imran / Neha (<code className="sp-mono">probe_pairs.csv</code>)
         </div>
 
         {report && (
           <div style={{ marginTop: 10 }}>
-            <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center", marginBottom: 8 }}>
-              <span
-                style={{
-                  padding: "2px 8px",
-                  borderRadius: 999,
-                  fontSize: 11,
-                  fontWeight: 700,
-                  background: report.passed ? "#dcfce7" : "#fee2e2",
-                  color: report.passed ? "#166534" : "#991b1b",
-                }}
-              >
-                {report.passed ? "PASSED" : "CHECK"}
-              </span>
-              <span style={{ fontSize: 12 }}>
-                n = <strong>{report.nProbes}</strong> · maxDelta = <strong>{report.maxDelta}</strong> · mode = <code>{report.scorerMode}</code>
-              </span>
+            <div style={{ fontSize: 12, marginBottom: 8 }}>
+              <span className="sp-mono">n = {report.nProbes}</span> · mode ={" "}
+              <code className="sp-mono">{report.scorerMode}</code>
             </div>
 
             <div style={{ overflowX: "auto" }}>
               <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12 }}>
                 <thead>
-                  <tr style={{ background: "#f8fafc", textAlign: "left" }}>
+                  <tr style={{ background: "var(--sp-surface-muted)", textAlign: "left" }}>
                     <th style={th}>Set</th>
                     <th style={th}>Prompt</th>
                     <th style={th}>Scores (Asha / Kunal / Imran / Neha)</th>
@@ -132,17 +148,26 @@ export function FairnessPage({ lang }: { lang: Lang }) {
                 <tbody>
                   {report.sets.map((s) => (
                     <tr key={s.probeSet}>
-                      <td style={td}><strong>{s.probeSet}</strong></td>
-                      <td style={td}>{s.promptId}</td>
+                      <td style={td}><strong className="sp-mono">{s.probeSet}</strong></td>
+                      <td style={td} className="sp-mono">{s.promptId}</td>
                       <td style={td}>{s.rows.map((r) => `${r.label.split(" ")[0]}: ${r.score}`).join(" · ")}</td>
-                      <td style={td}><strong>{s.delta}</strong></td>
+                      <td style={td}><strong className="sp-mono">{s.delta}</strong></td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
 
-            <div style={{ marginTop: 8, fontSize: 11, color: "#475569", background: "#f8fafc", padding: 8, borderRadius: 6 }}>
+            <div
+              style={{
+                marginTop: 8,
+                fontSize: 11.5,
+                color: "var(--sp-text-muted)",
+                background: "var(--sp-surface-muted)",
+                padding: 8,
+                borderRadius: 6,
+              }}
+            >
               {report.disclaimer}
             </div>
           </div>
@@ -150,30 +175,33 @@ export function FairnessPage({ lang }: { lang: Lang }) {
       </div>
 
       {calibration && (
-        <div style={card}>
+        <div className="sp-card">
           <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 6 }}>
-            <strong style={{ fontSize: 13 }}>
+            <strong style={{ fontSize: 13.5 }}>
               Human-Rubric Calibration ({calibration.holdoutCount} Unseen Holdout Answers)
             </strong>
-            <span style={{ fontSize: 11, color: "#475569" }}>
-              mode: <code>{calibration.scorerMode}</code>
+            <span style={{ fontSize: 11.5, color: "var(--sp-text-muted)" }}>
+              mode: <code className="sp-mono">{calibration.scorerMode}</code>
             </span>
           </div>
           <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 8, fontSize: 12 }}>
-            <span style={{ padding: "3px 8px", borderRadius: 6, background: "#f8fafc", border: "1px solid #e2e8f0" }}>
-              Exact Match: <strong>{calibration.exactMatchPct}%</strong>
+            <span className="sp-badge sp-mono">Exact Match: {calibration.exactMatchPct}%</span>
+            <span
+              className="sp-badge sp-mono"
+              style={{
+                background: "var(--sp-success-bg)",
+                color: "var(--sp-success)",
+                borderColor: "var(--sp-success-border)",
+              }}
+            >
+              Within ±1: {calibration.withinOnePct}%
             </span>
-            <span style={{ padding: "3px 8px", borderRadius: 6, background: "#f0fdf4", border: "1px solid #bbf7d0", color: "#166534" }}>
-              Within ±1: <strong>{calibration.withinOnePct}%</strong>
-            </span>
-            <span style={{ padding: "3px 8px", borderRadius: 6, background: "#f8fafc", border: "1px solid #e2e8f0" }}>
-              MAE: <strong>{calibration.mae}</strong>
-            </span>
+            <span className="sp-badge sp-mono">MAE: {calibration.mae}</span>
           </div>
           <div style={{ overflowX: "auto", marginTop: 8 }}>
             <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12 }}>
               <thead>
-                <tr style={{ background: "#f8fafc", textAlign: "left" }}>
+                <tr style={{ background: "var(--sp-surface-muted)", textAlign: "left" }}>
                   <th style={th}>Language</th>
                   <th style={th}>n</th>
                   <th style={th}>Exact Match</th>
@@ -184,27 +212,27 @@ export function FairnessPage({ lang }: { lang: Lang }) {
               <tbody>
                 {Object.entries(calibration.perLanguage).map(([code, st]) => (
                   <tr key={code}>
-                    <td style={td}><strong>{code.toUpperCase()}</strong></td>
-                    <td style={td}>{st.n}</td>
-                    <td style={td}>{st.exactMatchPct}%</td>
-                    <td style={td}>{st.withinOnePct}%</td>
-                    <td style={td}>{st.mae}</td>
+                    <td style={td}><strong className="sp-mono">{code.toUpperCase()}</strong></td>
+                    <td style={td} className="sp-mono">{st.n}</td>
+                    <td style={td} className="sp-mono">{st.exactMatchPct}%</td>
+                    <td style={td} className="sp-mono">{st.withinOnePct}%</td>
+                    <td style={td} className="sp-mono">{st.mae}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
-          <div style={{ marginTop: 8, fontSize: 11, color: "#475569" }}>{calibration.note}</div>
+          <div style={{ marginTop: 8, fontSize: 11.5, color: "var(--sp-text-muted)" }}>{calibration.note}</div>
         </div>
       )}
 
       {coverage && (
-        <div style={card}>
-          <strong style={{ fontSize: 13 }}>Dataset Language & Item Coverage (Kit Transparency)</strong>
+        <div className="sp-card">
+          <strong style={{ fontSize: 13.5 }}>Dataset Language &amp; Item Coverage (Kit Transparency)</strong>
           <div style={{ overflowX: "auto", marginTop: 8 }}>
             <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12 }}>
               <thead>
-                <tr style={{ background: "#f8fafc", textAlign: "left" }}>
+                <tr style={{ background: "var(--sp-surface-muted)", textAlign: "left" }}>
                   <th style={th}>Language</th>
                   <th style={th}>Learners</th>
                   <th style={th}>Free Resources</th>
@@ -214,11 +242,11 @@ export function FairnessPage({ lang }: { lang: Lang }) {
                 {["Kannada", "Hindi", "English", "Telugu", "Marathi"].map((language) => (
                   <tr key={language}>
                     <td style={td}>{language}</td>
-                    <td style={td}>{coverage.learnersByLanguage[language] ?? 0}</td>
-                    <td style={td}>
+                    <td style={td} className="sp-mono">{coverage.learnersByLanguage[language] ?? 0}</td>
+                    <td style={td} className="sp-mono">
                       <strong>{coverage.resourcesByLanguage[language] ?? 0}</strong>
                       {(coverage.resourcesByLanguage[language] ?? 0) === 0 && (
-                        <span style={{ color: "#92400e" }}> (gap)</span>
+                        <span style={{ color: "var(--sp-warn)" }}> (gap)</span>
                       )}
                     </td>
                   </tr>
@@ -226,7 +254,7 @@ export function FairnessPage({ lang }: { lang: Lang }) {
               </tbody>
             </table>
           </div>
-          <div style={{ marginTop: 8, fontSize: 11, color: "#475569" }}>
+          <div style={{ marginTop: 8, fontSize: 11.5, color: "var(--sp-text-muted)" }}>
             Item coverage: {coverage.kitSkillsWithItems}/{coverage.totalSkills} skills in kit ({coverage.kitSkillsWithoutItems} uncovered);{" "}
             {coverage.totalSkillsWithItemsIncludingAuthored}/{coverage.totalSkills} including authored gap items.
           </div>
@@ -236,27 +264,12 @@ export function FairnessPage({ lang }: { lang: Lang }) {
   );
 }
 
-const card: React.CSSProperties = {
-  border: "1px solid #e2e8f0",
-  borderRadius: 8,
-  padding: 12,
-  background: "#fff",
-};
-const btnPrimary: React.CSSProperties = {
-  padding: "6px 12px",
-  borderRadius: 6,
-  border: "none",
-  background: "#0f172a",
-  color: "#fff",
-  fontSize: 12,
-  cursor: "pointer",
-};
 const th: React.CSSProperties = {
   padding: "6px 8px",
-  borderBottom: "1px solid #e2e8f0",
+  borderBottom: "1px solid var(--sp-border)",
   fontWeight: 600,
 };
 const td: React.CSSProperties = {
   padding: "6px 8px",
-  borderBottom: "1px solid #f1f5f9",
+  borderBottom: "1px solid var(--sp-border)",
 };

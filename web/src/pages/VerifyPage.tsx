@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import QRCode from "qrcode";
 import translations from "../i18n/translations.json";
+import { IconAlertCircle, IconCheckCircle, IconDownload } from "../components/Icons";
 import type { Lang } from "../components/Navbar";
 
 type VerifiedSkill = {
@@ -42,7 +43,6 @@ function mutateJwsSignature(jws: string): string {
   return `${parts[0]}.${parts[1]}.${sig.slice(0, -1)}${replacement}`;
 }
 
-/** Real scannable QR code rendered via `qrcode` as a data URL. */
 function ScannableQr({ value, size = 104 }: { value: string; size?: number }) {
   const [dataUrl, setDataUrl] = useState<string>("");
 
@@ -71,7 +71,7 @@ function ScannableQr({ value, size = 104 }: { value: string; size?: number }) {
       width={size}
       height={size}
       alt={`Scannable QR code for ${value}`}
-      style={{ border: "1px solid #e2e8f0", borderRadius: 6, background: "#fff", flexShrink: 0 }}
+      style={{ border: "1px solid var(--sp-border-strong)", borderRadius: 8, background: "#fff", flexShrink: 0 }}
     />
   );
 }
@@ -102,7 +102,6 @@ export function VerifyPage({
     if (!id.trim()) return;
     setLoading(true);
     setError(null);
-    setRecord(null);
     setTampered(false);
     setTamperCheck(null);
     try {
@@ -204,37 +203,45 @@ export function VerifyPage({
 
   return (
     <section style={{ display: "grid", gap: 12 }}>
-      <div style={card}>
+      <div className="sp-card">
         <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
           <input
             id="verify-credential-id"
             name="credentialId"
             aria-label="Credential ID"
+            className="sp-mono"
             value={inputId}
             onChange={(e) => setInputId(e.target.value)}
             placeholder="Paste credential ID (e.g. sp_...)"
-            style={{
-              flex: 1,
-              minWidth: 160,
-              padding: "6px 8px",
-              borderRadius: 6,
-              border: "1px solid #cbd5e1",
-              fontSize: 13,
-            }}
+            style={{ flex: 1, minWidth: 160, padding: "7px 9px", fontSize: 13 }}
           />
-          <button onClick={() => verifyId(inputId)} disabled={loading || !inputId.trim()} style={btnPrimary}>
-            {loading ? "Checking…" : t.tabs.verify}
+          <button
+            type="button"
+            onClick={() => void verifyId(inputId)}
+            disabled={loading || !inputId.trim()}
+            className="sp-btn sp-btn-primary"
+          >
+            {loading ? "Checking…" : t.verify_credential}
           </button>
         </div>
         {!record && !error && (
-          <p style={{ margin: "8px 0 0", fontSize: 12, color: "#64748b" }}>
+          <p style={{ margin: "8px 0 0", fontSize: 12, color: "var(--sp-text-muted)" }}>
             Issue a credential on the Assess tab to auto-load it here, or paste an existing credential ID.
           </p>
         )}
       </div>
 
       {error && (
-        <div style={{ ...card, borderColor: "#dc2626", background: "#fef2f2", color: "#991b1b", fontSize: 13 }}>
+        <div
+          role="alert"
+          className="sp-card"
+          style={{
+            borderColor: "var(--sp-danger-border)",
+            background: "var(--sp-danger-bg)",
+            color: "var(--sp-danger)",
+            fontSize: 13,
+          }}
+        >
           {error}
         </div>
       )}
@@ -242,12 +249,12 @@ export function VerifyPage({
       {record && payload && (
         <>
           <div
+            className="sp-card"
             style={{
-              ...card,
-              borderColor: isCurrentlyValid ? "#16a34a" : "#dc2626",
-              borderLeft: isCurrentlyValid ? "5px solid #16a34a" : "5px solid #dc2626",
-              background: isCurrentlyValid ? "#f0fdf4" : "#fef2f2",
-              color: isCurrentlyValid ? "#166534" : "#991b1b",
+              borderColor: isCurrentlyValid ? "var(--sp-success-border)" : "var(--sp-danger-border)",
+              borderLeft: isCurrentlyValid ? "5px solid var(--sp-success)" : "5px solid var(--sp-danger)",
+              background: isCurrentlyValid ? "var(--sp-success-bg)" : "var(--sp-danger-bg)",
+              color: isCurrentlyValid ? "var(--sp-success)" : "var(--sp-danger)",
               fontWeight: 700,
               fontSize: 14,
               display: "flex",
@@ -255,30 +262,9 @@ export function VerifyPage({
               gap: 10,
             }}
           >
-            <svg
-              width="20"
-              height="20"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2.5"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
-              style={{ flexShrink: 0, marginTop: 1 }}
-            >
-              {isCurrentlyValid ? (
-                <>
-                  <path d="M20 6 9 17l-5-5" />
-                </>
-              ) : (
-                <>
-                  <circle cx="12" cy="12" r="10" />
-                  <path d="m15 9-6 6" />
-                  <path d="m9 9 6 6" />
-                </>
-              )}
-            </svg>
+            <span style={{ flexShrink: 0, marginTop: 1 }}>
+              {isCurrentlyValid ? <IconCheckCircle size={20} /> : <IconAlertCircle size={20} />}
+            </span>
             <div>
               {isCurrentlyValid
                 ? "Ed25519 Signature Valid — Tamper-Free Credential"
@@ -291,67 +277,65 @@ export function VerifyPage({
             </div>
           </div>
 
-          <div style={card}>
-            <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", gap: 10, marginBottom: 10, alignItems: "flex-start" }}>
+          <div className="sp-card">
+            <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", gap: 12, marginBottom: 10, alignItems: "flex-start" }}>
               <div style={{ flex: 1, minWidth: 190 }}>
                 <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 6, marginBottom: 6 }}>
                   <span style={{ fontSize: 13 }}>
-                    Blind Handle: <strong>{payload.handle}</strong> · Role: <strong>{payload.role_id}</strong>
+                    Blind Handle: <strong className="sp-mono">{payload.handle}</strong> · Role:{" "}
+                    <strong className="sp-mono">{payload.role_id}</strong>
                   </span>
-                  <span style={badge}>
+                  <span className="sp-badge">
                     {payload.data_origin === "demo_synthetic" ? "Demo data" : "Live session"}
                   </span>
                 </div>
-                <div style={{ fontSize: 11, color: "#475569", wordBreak: "break-all" }}>
+                <div style={{ fontSize: 11.5, color: "var(--sp-text-muted)", wordBreak: "break-all" }}>
                   Credential ID: <code>{payload.cred_id}</code>
                   <br />
                   Evidence Digest (SHA-256): <code>{payload.evidence_digest}</code>
-                  <br />
-                  Issued: {new Date(payload.issued_at).toLocaleString()}
                   <br />
                   Zero PII included: no name, gender, college tier, or marks.
                 </div>
               </div>
               <div style={{ display: "grid", justifyItems: "center", gap: 4 }}>
-                <ScannableQr value={verifyUrl} size={96} />
-                <span style={{ fontSize: 10, color: "#64748b" }}>/verify/{payload.cred_id}</span>
+                <ScannableQr value={verifyUrl} size={98} />
+                <span className="sp-mono" style={{ fontSize: 10, color: "var(--sp-text-muted)" }}>
+                  /verify/{payload.cred_id}
+                </span>
               </div>
             </div>
 
-            <div style={{ display: "grid", gap: 6 }}>
+            <div style={{ display: "grid", gap: 8 }}>
               {payload.verified_skills.map((s) => (
                 <div
                   key={s.skill_id}
                   style={{
-                    display: "flex",
-                    flexWrap: "wrap",
-                    justifyContent: "space-between",
-                    gap: 4,
-                    borderTop: "1px solid #f1f5f9",
-                    paddingTop: 6,
+                    borderTop: "1px solid var(--sp-border)",
+                    paddingTop: 8,
                     fontSize: 13,
                   }}
                 >
-                  <span>
-                    <strong>{s.skill_id}</strong> {s.name ?? ""}
-                  </span>
-                  <span style={{ fontSize: 12 }}>
-                    <strong>{t.levels[String(s.level) as "0" | "1" | "2" | "3" | "4"]}</strong>{" "}
-                    <span style={badge}>{s.evidence_type}</span>
-                  </span>
+                  <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", gap: 6 }}>
+                    <span>
+                      <strong className="sp-mono">{s.skill_id}</strong> {s.name ?? ""}
+                    </span>
+                    <span style={{ fontSize: 12 }}>
+                      <strong>{t.levels[String(s.level) as "0" | "1" | "2" | "3" | "4"]}</strong>{" "}
+                      <span className="sp-badge">{s.evidence_type}</span>
+                    </span>
+                  </div>
                   {s.evidence_quotes && s.evidence_quotes.length > 0 && (
-                    <div style={{ flexBasis: "100%", color: "#475569", fontSize: 12 }}>
-                      {s.evidence_quotes.map((quote, index) => (
-                        <blockquote
-                          key={`${s.skill_id}-${index}`}
-                          style={{
-                            margin: "4px 0 0",
-                            paddingLeft: 8,
-                            borderLeft: "2px solid #cbd5e1",
-                          }}
-                        >
-                          “{quote}”
-                        </blockquote>
+                    <div
+                      style={{
+                        marginTop: 4,
+                        paddingLeft: 8,
+                        borderLeft: "2px solid var(--sp-accent)",
+                        fontSize: 12,
+                        color: "var(--sp-text-muted)",
+                      }}
+                    >
+                      {s.evidence_quotes.map((q, qi) => (
+                        <div key={qi}>“{q}”</div>
                       ))}
                     </div>
                   )}
@@ -359,62 +343,29 @@ export function VerifyPage({
               ))}
             </div>
 
-            <div style={{ marginTop: 12, display: "flex", flexWrap: "wrap", gap: 8 }}>
-              <a
-                href={verifyUrl}
-                style={{
-                  display: "inline-flex",
-                  alignItems: "center",
-                  padding: "6px 12px",
-                  borderRadius: 6,
-                  border: "1px solid #cbd5e1",
-                  background: "#fff",
-                  color: "#0f172a",
-                  fontSize: 12,
-                  fontWeight: 600,
-                  textDecoration: "none",
-                }}
-              >
-                Open public verification page
-              </a>
+            <div style={{ marginTop: 14, display: "flex", flexWrap: "wrap", gap: 8 }}>
               <button
-                onClick={toggleTamper}
+                type="button"
+                onClick={() => void toggleTamper()}
                 disabled={loading}
+                className="sp-btn"
                 style={{
-                  padding: "6px 12px",
-                  borderRadius: 6,
-                  border: tampered ? "1px solid #16a34a" : "1px solid #dc2626",
-                  background: tampered ? "#f0fdf4" : "#fef2f2",
-                  color: tampered ? "#166534" : "#991b1b",
-                  fontSize: 12,
-                  fontWeight: 600,
-                  cursor: "pointer",
+                  borderColor: tampered ? "var(--sp-success-border)" : "var(--sp-danger-border)",
+                  background: tampered ? "var(--sp-success-bg)" : "var(--sp-danger-bg)",
+                  color: tampered ? "var(--sp-success)" : "var(--sp-danger)",
                 }}
               >
                 {tampered ? t.restore_valid : t.simulate_tamper}
               </button>
-              <button
-                type="button"
-                onClick={downloadProof}
-                style={{
-                  padding: "6px 12px",
-                  borderRadius: 6,
-                  border: "1px solid #cbd5e1",
-                  background: "#fff",
-                  color: "#0f172a",
-                  fontSize: 12,
-                  fontWeight: 600,
-                  cursor: "pointer",
-                }}
-              >
-                Download Signed Proof (.jws.json)
+              <button type="button" onClick={downloadProof} className="sp-btn">
+                <IconDownload size={14} /> Download Signed Proof (.jws.json)
               </button>
             </div>
           </div>
         </>
       )}
 
-      <div style={card}>
+      <div className="sp-card">
         <button
           type="button"
           onClick={() => setShowExternal((v) => !v)}
@@ -422,7 +373,7 @@ export function VerifyPage({
             background: "none",
             border: "none",
             padding: 0,
-            color: "#0f172a",
+            color: "var(--sp-text)",
             fontSize: 13,
             fontWeight: 600,
             cursor: "pointer",
@@ -431,31 +382,24 @@ export function VerifyPage({
           {showExternal ? "▾" : "▸"} Verify External JWS (Stateless)
         </button>
         {showExternal && (
-          <div style={{ marginTop: 8, display: "grid", gap: 8 }}>
+          <div style={{ marginTop: 10, display: "grid", gap: 8 }}>
             <textarea
               id="external-jws-input"
               name="externalJws"
               aria-label="External JWS token"
+              className="sp-mono"
               rows={3}
               value={externalJws}
               onChange={(e) => setExternalJws(e.target.value)}
               placeholder="Paste any compact EdDSA JWS string (eyJhbGciOiJFZERTQSIs...) to verify without database lookup"
-              style={{
-                width: "100%",
-                boxSizing: "border-box",
-                padding: 8,
-                borderRadius: 6,
-                border: "1px solid #cbd5e1",
-                fontSize: 12,
-                fontFamily: "ui-monospace, monospace",
-              }}
+              style={{ width: "100%", padding: 8, fontSize: 12 }}
             />
             <div>
               <button
                 type="button"
                 onClick={() => void verifyExternal()}
                 disabled={loading || !externalJws.trim()}
-                style={btnPrimary}
+                className="sp-btn sp-btn-primary"
               >
                 Verify Raw JWS
               </button>
@@ -463,24 +407,24 @@ export function VerifyPage({
             {externalResult && (
               <div
                 style={{
-                  padding: 8,
-                  borderRadius: 6,
+                  padding: 10,
+                  borderRadius: 8,
                   fontSize: 12,
-                  border: externalResult.valid ? "1px solid #16a34a" : "1px solid #dc2626",
-                  background: externalResult.valid ? "#f0fdf4" : "#fef2f2",
-                  color: externalResult.valid ? "#166534" : "#991b1b",
+                  border: externalResult.valid ? "1px solid var(--sp-success-border)" : "1px solid var(--sp-danger-border)",
+                  background: externalResult.valid ? "var(--sp-success-bg)" : "var(--sp-danger-bg)",
+                  color: externalResult.valid ? "var(--sp-success)" : "var(--sp-danger)",
                 }}
               >
                 {externalResult.valid ? (
                   <>
-                    <strong>✓ Valid Ed25519 JWS</strong>
-                    <pre style={{ margin: "6px 0 0", whiteSpace: "pre-wrap", fontSize: 11 }}>
+                    <strong>Valid Ed25519 JWS</strong>
+                    <pre className="sp-mono" style={{ margin: "6px 0 0", whiteSpace: "pre-wrap", fontSize: 11 }}>
                       {JSON.stringify(externalResult.payload, null, 2)}
                     </pre>
                   </>
                 ) : (
                   <>
-                    <strong>✕ Invalid JWS</strong> — <code>{externalResult.reason ?? "signature_mismatch"}</code>
+                    <strong>Invalid JWS</strong> — <code>{externalResult.reason ?? "signature_mismatch"}</code>
                   </>
                 )}
               </div>
@@ -491,27 +435,3 @@ export function VerifyPage({
     </section>
   );
 }
-
-const card: React.CSSProperties = {
-  border: "1px solid #e2e8f0",
-  borderRadius: 8,
-  padding: 12,
-  background: "#fff",
-};
-const btnPrimary: React.CSSProperties = {
-  padding: "6px 12px",
-  borderRadius: 6,
-  border: "none",
-  background: "#0f172a",
-  color: "#fff",
-  fontSize: 13,
-  cursor: "pointer",
-};
-const badge: React.CSSProperties = {
-  fontSize: 11,
-  padding: "2px 6px",
-  borderRadius: 999,
-  border: "1px solid #cbd5e1",
-  background: "#f8fafc",
-  color: "#334155",
-};

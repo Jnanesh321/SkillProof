@@ -19,7 +19,17 @@ function normalizeLangName(raw?: string | null): string {
   return LANG_CODE_TO_NAME[raw.trim().toLowerCase()] ?? raw.trim();
 }
 
-export async function generateRoadmap(learnerId: string, roleIdOverride?: string, preferredLangOverride?: string) {
+export interface RoadmapOptions {
+  weeklyHours?: number;
+  lowDataOnly?: boolean;
+}
+
+export async function generateRoadmap(
+  learnerId: string,
+  roleIdOverride?: string,
+  preferredLangOverride?: string,
+  options?: RoadmapOptions
+) {
   const learnerRes = await pool.query(
     "SELECT learner_id, handle, preferred_language, connectivity, weekly_hours, target_role FROM learners WHERE learner_id = $1",
     [learnerId]
@@ -28,10 +38,17 @@ export async function generateRoadmap(learnerId: string, roleIdOverride?: string
   const learner = learnerRes.rows[0];
   const roleId = roleIdOverride || learner.target_role || "J01";
   const preferredLang = normalizeLangName(preferredLangOverride || learner.preferred_language);
-  const weeklyHours = Number(learner.weekly_hours || 6);
-  const lowDataPreferred = ["low", "patchy", "2g", "3g", "slow"].some((k) =>
-    String(learner.connectivity ?? "").toLowerCase().includes(k)
-  );
+  const rawHours =
+    typeof options?.weeklyHours === "number" && Number.isFinite(options.weeklyHours)
+      ? options.weeklyHours
+      : Number(learner.weekly_hours || 6);
+  const weeklyHours = Math.min(40, Math.max(1, Math.round(rawHours)));
+  const lowDataPreferred =
+    typeof options?.lowDataOnly === "boolean"
+      ? options.lowDataOnly
+      : ["low", "patchy", "2g", "3g", "slow"].some((k) =>
+          String(learner.connectivity ?? "").toLowerCase().includes(k)
+        );
 
   // Latest verified skill levels per skill
   const levelsRes = await pool.query(
