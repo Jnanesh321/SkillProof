@@ -100,6 +100,18 @@ const AnswerSchema = z.object({
     .optional(),
 });
 
+async function getSkillEvidenceCount(learnerId: string, skillId: string): Promise<number> {
+  const { rows } = await pool.query(
+    `SELECT count(*)::int AS cnt
+     FROM attempts a
+     LEFT JOIN items i ON i.item_id = a.item_id
+     LEFT JOIN prompts p ON p.prompt_id = a.prompt_id
+     WHERE a.learner_id = $1 AND COALESCE(i.skill_id, p.skill_id) = $2`,
+    [learnerId, skillId]
+  );
+  return Number(rows[0]?.cnt ?? 0);
+}
+
 app.post("/api/assess/answer", async (req, res) => {
   const parsed = AnswerSchema.safeParse(req.body ?? {});
   if (!parsed.success) return res.status(400).json({ error: "invalid_request", details: parsed.error.flatten() });
@@ -172,6 +184,10 @@ app.post("/api/assess/answer", async (req, res) => {
       ]
     );
 
+    const evidenceCount = await getSkillEvidenceCount(learnerId, skillId);
+    const confidence = evidenceCount <= 1 ? "low" : "normal";
+    const lowConfidenceLabel = confidence === "low" ? "Low confidence: 1 question" : null;
+
     await pool.query("UPDATE learners SET theta = $1 WHERE learner_id = $2", [newTheta, learnerId]);
     await pool.query(
       `INSERT INTO skill_evidence (learner_id, skill_id, level, evidence_type, explanation, data_origin)
@@ -190,6 +206,9 @@ app.post("/api/assess/answer", async (req, res) => {
           reasoning: scored.reasoning,
           evidenceQuotes: scored.evidenceQuotes,
           aiAdvisoryFlag: advisory.aiAdvisoryFlag,
+          evidenceCount,
+          confidence,
+          lowConfidenceLabel,
           source: prompt.source,
         }),
       ]
@@ -209,6 +228,9 @@ app.post("/api/assess/answer", async (req, res) => {
       missingForNext: scored.missingForNext,
       reasoning: scored.reasoning,
       evidenceQuotes: scored.evidenceQuotes,
+      evidenceCount,
+      confidence,
+      lowConfidenceLabel,
       aiAdvisoryFlag: advisory.aiAdvisoryFlag,
       advisoryReason: advisory.reason,
       followupPromptId: advisory.aiAdvisoryFlag && promptId !== "P3" ? "P3" : null,
@@ -250,6 +272,10 @@ app.post("/api/assess/answer", async (req, res) => {
     ]
   );
 
+  const evidenceCount = await getSkillEvidenceCount(learnerId, item.skill_id);
+  const confidence = evidenceCount <= 1 ? "low" : "normal";
+  const lowConfidenceLabel = confidence === "low" ? "Low confidence: 1 question" : null;
+
   await pool.query("UPDATE learners SET theta = $1 WHERE learner_id = $2", [newTheta, learnerId]);
   await pool.query(
     `INSERT INTO skill_evidence (learner_id, skill_id, level, evidence_type, explanation, data_origin)
@@ -265,6 +291,9 @@ app.post("/api/assess/answer", async (req, res) => {
         thetaAfter: newTheta,
         maxLevelCap: 2,
         reasoning,
+        evidenceCount,
+        confidence,
+        lowConfidenceLabel,
         source: item.source,
       }),
     ]
@@ -281,6 +310,9 @@ app.post("/api/assess/answer", async (req, res) => {
     rubricScore: awardedLevel,
     reasoning,
     evidenceQuotes: [],
+    evidenceCount,
+    confidence,
+    lowConfidenceLabel,
     aiAdvisoryFlag: false,
     advisoryReason: null,
     followupPromptId: null,
@@ -304,7 +336,7 @@ app.get("/api/profile/:learnerId", async (req, res) => {
      FROM skill_evidence se
      JOIN skills s ON s.skill_id = se.skill_id
      WHERE se.learner_id = $1
-     ORDER BY se.skill_id, se.created_at DESC, se.id DESC`,
+     ORDER BY se.skill_id, se.created_at DESC NULLS LAST, se.id DESC`,
     [learnerId]
   );
 
@@ -396,24 +428,43 @@ async function handleIssueCredential(req: express.Request, res: express.Response
     `SELECT DISTINCT ON (se.skill_id) se.skill_id, s.name, se.level, se.evidence_type, se.data_origin, se.explanation
      FROM skill_evidence se JOIN skills s ON s.skill_id = se.skill_id
      WHERE se.learner_id = $1
-     ORDER BY se.skill_id, se.created_at DESC, se.id DESC`,
+     ORDER BY se.skill_id, se.created_at DESC NULLS LAST, se.id DESC`,
     [learnerId]
   );
 
+  const countRes = await pool.query(
+    `SELECT COALESCE(i.skill_id, p.skill_id) AS skill_id, count(*)::int AS cnt
+     FROM attempts a
+     LEFT JOIN items i ON i.item_id = a.item_id
+     LEFT JOIN prompts p ON p.prompt_id = a.prompt_id
+     WHERE a.learner_id = $1
+     GROUP BY COALESCE(i.skill_id, p.skill_id)`,
+    [learnerId]
+  );
+  const countMap = new Map<string, number>();
+  for (const row of countRes.rows) {
+    if (row.skill_id) countMap.set(row.skill_id, Number(row.cnt));
+  }
+
   const verifiedSkills = evRes.rows.map((r) => {
-    const explanation = r.explanation as { evidenceQuotes?: unknown } | null;
+    const explanation = r.explanation as { evidenceQuotes?: unknown; items_count?: number; evidenceCount?: number } | null;
     const evidenceQuotes = Array.isArray(explanation?.evidenceQuotes)
       ? explanation.evidenceQuotes
           .filter((quote): quote is string => typeof quote === "string" && quote.trim().length > 0)
           .slice(0, 2)
           .map((quote) => quote.slice(0, 140))
       : [];
+    const cnt = countMap.get(r.skill_id) ?? explanation?.evidenceCount ?? explanation?.items_count ?? 1;
+    const confidence = cnt <= 1 ? "low" : "normal";
     return {
       skill_id: r.skill_id,
       name: r.name,
       level: Number(r.level),
       evidence_type: r.evidence_type,
       data_origin: r.data_origin,
+      evidence_count: cnt,
+      confidence,
+      confidence_label: confidence === "low" ? "Low confidence: 1 question" : null,
       evidence_quotes: evidenceQuotes,
     };
   });
@@ -484,13 +535,15 @@ app.post("/api/credentials/verify-raw", handleVerifyRaw);
 app.post("/api/verify/raw", handleVerifyRaw);
 
 // --- M5: Live Fairness Audit & Coverage ---
-app.post("/api/fairness/run", async (_req, res) => {
-  const report = await runFairnessAudit();
+app.post("/api/fairness/run", async (req, res) => {
+  const bypassCache = req.query.fresh === "true" || req.body?.fresh === true;
+  const report = await runFairnessAudit({ bypassCache });
   res.json(report);
 });
 
-app.get("/api/fairness/calibration", async (_req, res) => {
-  const cal = await runHoldoutCalibration();
+app.get("/api/fairness/calibration", async (req, res) => {
+  const includeLoo = req.query.loo === "true" || req.query.mode === "both";
+  const cal = await runHoldoutCalibration(includeLoo);
   res.json(cal);
 });
 

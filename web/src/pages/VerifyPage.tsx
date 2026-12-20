@@ -10,6 +10,9 @@ type VerifiedSkill = {
   level: number;
   evidence_type: string;
   data_origin?: string;
+  evidence_count?: number;
+  confidence?: "low" | "normal";
+  confidence_label?: string | null;
   evidence_quotes?: string[];
 };
 
@@ -97,6 +100,15 @@ export function VerifyPage({
     reason?: string;
     payload?: Record<string, unknown>;
   } | null>(null);
+  const [qrBaseUrl, setQrBaseUrl] = useState<string>(() => {
+    const saved = typeof window !== "undefined" ? localStorage.getItem("sp_qr_base_url") : null;
+    if (saved) return saved;
+    const envObj = (import.meta as { env?: Record<string, string> }).env;
+    if (envObj?.PUBLIC_BASE_URL) {
+      return envObj.PUBLIC_BASE_URL.replace(/\/+$/, "");
+    }
+    return typeof window !== "undefined" ? window.location.origin : "";
+  });
 
   async function verifyId(id: string) {
     if (!id.trim()) return;
@@ -194,12 +206,10 @@ export function VerifyPage({
 
   const isCurrentlyValid = tampered ? Boolean(tamperCheck?.valid) : Boolean(record?.valid);
   const payload = record?.payload;
-  const verifyUrl =
-    payload && typeof window !== "undefined"
-      ? `${window.location.origin}/verify/${payload.cred_id}`
-      : payload
-        ? `/verify/${payload.cred_id}`
-        : "";
+  const cleanBase = qrBaseUrl.trim().replace(/\/+$/, "");
+  const verifyUrl = payload
+    ? `${cleanBase || (typeof window !== "undefined" ? window.location.origin : "")}/verify/${payload.cred_id}`
+    : "";
 
   return (
     <section style={{ display: "grid", gap: 12 }}>
@@ -305,6 +315,24 @@ export function VerifyPage({
               </div>
             </div>
 
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center", marginBottom: 10 }}>
+              <label htmlFor="qr-base-url" style={{ fontSize: 11, color: "var(--sp-text-muted)" }}>
+                QR Reachable URL (for 2nd phone):
+              </label>
+              <input
+                id="qr-base-url"
+                name="qrBaseUrl"
+                className="sp-mono"
+                value={qrBaseUrl}
+                onChange={(e) => {
+                  setQrBaseUrl(e.target.value);
+                  localStorage.setItem("sp_qr_base_url", e.target.value);
+                }}
+                placeholder="http://10.0.4.128:5173 or https://...ngrok..."
+                style={{ flex: 1, minWidth: 180, padding: "4px 7px", fontSize: 11.5 }}
+              />
+            </div>
+
             <div style={{ display: "grid", gap: 8 }}>
               {payload.verified_skills.map((s) => (
                 <div
@@ -319,9 +347,21 @@ export function VerifyPage({
                     <span>
                       <strong className="sp-mono">{s.skill_id}</strong> {s.name ?? ""}
                     </span>
-                    <span style={{ fontSize: 12 }}>
+                    <span style={{ fontSize: 12, display: "inline-flex", flexWrap: "wrap", gap: 4, alignItems: "center" }}>
                       <strong>{t.levels[String(s.level) as "0" | "1" | "2" | "3" | "4"]}</strong>{" "}
                       <span className="sp-badge">{s.evidence_type}</span>
+                      {s.confidence === "low" && (
+                        <span
+                          className="sp-badge"
+                          style={{
+                            background: "var(--sp-warn-bg)",
+                            color: "var(--sp-warn)",
+                            borderColor: "var(--sp-warn-border)",
+                          }}
+                        >
+                          {s.confidence_label ?? "Low confidence: 1 question"}
+                        </span>
+                      )}
                     </span>
                   </div>
                   {s.evidence_quotes && s.evidence_quotes.length > 0 && (

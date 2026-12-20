@@ -38,6 +38,9 @@ type AnswerResult = {
   missingForNext?: string;
   reasoning: string;
   evidenceQuotes: string[];
+  evidenceCount?: number;
+  confidence?: "low" | "normal";
+  lowConfidenceLabel?: string | null;
   aiAdvisoryFlag: boolean;
   advisoryReason?: string | null;
   followupPromptId?: string | null;
@@ -602,6 +605,18 @@ export function AssessmentPage({
               {result.cached ? " (cached)" : ""}
             </span>
             {result.maxLevelCap === 2 && <span className="sp-badge">capped at L2 (recall)</span>}
+            {result.confidence === "low" && (
+              <span
+                className="sp-badge"
+                style={{
+                  background: "var(--sp-warn-bg)",
+                  color: "var(--sp-warn)",
+                  borderColor: "var(--sp-warn-border)",
+                }}
+              >
+                {result.lowConfidenceLabel ?? "Low confidence: 1 question"}
+              </span>
+            )}
             {result.idempotentReplay && <span className="sp-badge">idempotent replay</span>}
           </div>
           <p style={{ margin: "4px 0", fontSize: 13.5, lineHeight: 1.5 }}>{result.reasoning}</p>
