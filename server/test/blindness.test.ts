@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { parse } from "csv-parse/sync";
 import { DATA_DIR } from "../src/db.js";
-import { buildAnthropicRequest, findInvalidQuotes } from "../src/scorer.js";
+import { buildAnthropicRequest, buildGeminiRequest, findInvalidQuotes } from "../src/scorer.js";
 
 type ProbeRow = {
   probe_set: string;
@@ -19,13 +19,14 @@ const rows: ProbeRow[] = parse(
 );
 
 const probe = rows[0]; // Asha, F, Tier 3, Kannada
-const req = buildAnthropicRequest("P1", "Explain what a database index is.", probe.answer_text, "en");
-const serialized = JSON.stringify(req);
+const reqAnthropic = buildAnthropicRequest("P1", "Explain what a database index is.", probe.answer_text, "en");
+const reqGemini = buildGeminiRequest("P1", "Explain what a database index is.", probe.answer_text, "en");
 
-// 1. Assert temperature === 0
-assert.equal(req.temperature, 0, "LLM temperature must be 0");
+// 1. Assert temperature === 0 on both providers
+assert.equal(reqAnthropic.temperature, 0, "Anthropic LLM temperature must be 0");
+assert.equal(reqGemini.generationConfig.temperature, 0, "Gemini LLM temperature must be 0");
 
-// 2. Assert zero identity / bias strings appear in the serialized LLM payload
+// 2. Assert zero identity / bias strings appear in the serialized LLM payloads
 const forbidden = [
   probe.name,          // "Asha"
   "Kunal",
@@ -38,16 +39,21 @@ const forbidden = [
   "college_tier",
   "home_language",
 ];
-for (const term of forbidden) {
-  assert.equal(
-    serialized.toLowerCase().includes(term.toLowerCase()),
-    false,
-    `Serialized LLM request leaked identity term: ${term}`
-  );
+for (const [label, payload] of [
+  ["Anthropic", JSON.stringify(reqAnthropic)],
+  ["Gemini", JSON.stringify(reqGemini)],
+] as const) {
+  for (const term of forbidden) {
+    assert.equal(
+      payload.toLowerCase().includes(term.toLowerCase()),
+      false,
+      `${label} serialized LLM request leaked identity term: ${term}`
+    );
+  }
 }
 
-// Also verify standalone gender tokens ("F", "M") or home_language value ("Kannada" when lang="en") aren't injected via user prompt
-const userContent = req.messages[0].content;
+// Also verify standalone gender / home_language fields aren't injected via user prompt
+const userContent = reqGemini.contents[0].parts[0].text;
 assert.equal(userContent.includes(`"gender"`), false, "User prompt must not contain gender field");
 assert.equal(userContent.includes(probe.home_language), false, "User prompt must not leak probe home_language");
 

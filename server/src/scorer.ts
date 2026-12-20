@@ -143,10 +143,15 @@ export function fallbackScore(promptId: string, answerText: string): Omit<OpenAn
   };
 }
 
-/**
- * Pure request builder (exported for unit tests asserting zero identity leakage).
- */
-export function buildAnthropicRequest(
+export function isLlmConfigured(): boolean {
+  return Boolean(
+    process.env.GEMINI_API_KEY?.trim() ||
+      process.env.GOOGLE_API_KEY?.trim() ||
+      process.env.ANTHROPIC_API_KEY?.trim()
+  );
+}
+
+function buildSystemAndUserPrompt(
   promptId: string,
   promptText: string,
   answerText: string,
@@ -183,13 +188,153 @@ export function buildAnthropicRequest(
     answer: answerText,
   });
 
+  return { systemPrompt: systemParts.join("\n\n"), userPrompt };
+}
+
+/**
+ * Pure Gemini request builder (Google AI Studio, temperature 0, strict JSON).
+ */
+export function buildGeminiRequest(
+  promptId: string,
+  promptText: string,
+  answerText: string,
+  lang: SupportedLang,
+  excludeAnchorId?: string,
+  retryReminder?: string
+) {
+  const { systemPrompt, userPrompt } = buildSystemAndUserPrompt(
+    promptId,
+    promptText,
+    answerText,
+    lang,
+    excludeAnchorId,
+    retryReminder
+  );
+  return {
+    model: process.env.GEMINI_MODEL ?? "gemini-2.5-flash",
+    systemInstruction: { parts: [{ text: systemPrompt }] },
+    contents: [{ role: "user" as const, parts: [{ text: userPrompt }] }],
+    generationConfig: {
+      temperature: 0,
+      maxOutputTokens: 400,
+      responseMimeType: "application/json",
+    },
+  };
+}
+
+/**
+ * Pure Anthropic request builder (exported for unit tests asserting zero identity leakage).
+ */
+export function buildAnthropicRequest(
+  promptId: string,
+  promptText: string,
+  answerText: string,
+  lang: SupportedLang,
+  excludeAnchorId?: string,
+  retryReminder?: string
+) {
+  const { systemPrompt, userPrompt } = buildSystemAndUserPrompt(
+    promptId,
+    promptText,
+    answerText,
+    lang,
+    excludeAnchorId,
+    retryReminder
+  );
+
   return {
     model: process.env.ANTHROPIC_MODEL ?? "claude-3-5-haiku-latest",
     max_tokens: 400,
     temperature: 0,
-    system: systemParts.join("\n\n"),
+    system: systemPrompt,
     messages: [{ role: "user" as const, content: userPrompt }],
   };
+}
+
+function parseAndValidateRawModelText(
+  rawText: string,
+  answerText: string
+): { status: "ok"; result: Omit<OpenAnswerResult, "cached"> } | { status: "bad_quote" | "error" } {
+  const jsonMatch = rawText.match(/\{[\s\S]*\}/);
+  if (!jsonMatch) return { status: "error" };
+
+  let rawJson: unknown;
+  try {
+    rawJson = JSON.parse(jsonMatch[0]);
+  } catch {
+    return { status: "error" };
+  }
+
+  const parsed = LlmResponseSchema.safeParse(rawJson);
+  if (!parsed.success) return { status: "error" };
+
+  const badQuotes = findInvalidQuotes(parsed.data.evidence_quotes, answerText);
+  if (badQuotes.length > 0) {
+    return { status: "bad_quote" };
+  }
+
+  return {
+    status: "ok",
+    result: {
+      rubricScore: parsed.data.score,
+      reasoning: parsed.data.reasoning,
+      evidenceQuotes: verifyQuotesVerbatim(parsed.data.evidence_quotes, answerText),
+      criterionMet: parsed.data.criterion_met || `Level ${parsed.data.score}`,
+      missingForNext: parsed.data.missing_for_next,
+      scorerMode: "llm",
+    },
+  };
+}
+
+async function singleGeminiAttempt(
+  apiKey: string,
+  payload: ReturnType<typeof buildGeminiRequest>,
+  answerText: string
+) {
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(payload.model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+  const res = await fetch(url, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      systemInstruction: payload.systemInstruction,
+      contents: payload.contents,
+      generationConfig: payload.generationConfig,
+    }),
+    signal: AbortSignal.timeout(8000),
+  });
+  if (!res.ok) return { status: "error" as const };
+  const data = (await res.json()) as {
+    candidates?: { content?: { parts?: { text?: string }[] } }[];
+  };
+  const rawText = data.candidates?.[0]?.content?.parts?.map((p) => p.text ?? "").join("") ?? "";
+  return parseAndValidateRawModelText(rawText, answerText);
+}
+
+async function callGemini(
+  apiKey: string,
+  promptId: string,
+  promptText: string,
+  answerText: string,
+  lang: SupportedLang,
+  excludeAnchorId?: string
+): Promise<Omit<OpenAnswerResult, "cached"> | null> {
+  const firstPayload = buildGeminiRequest(promptId, promptText, answerText, lang, excludeAnchorId);
+  const attempt1 = await singleGeminiAttempt(apiKey, firstPayload, answerText);
+  if (attempt1.status === "ok") return attempt1.result;
+
+  if (attempt1.status === "bad_quote") {
+    const retryPayload = buildGeminiRequest(
+      promptId,
+      promptText,
+      answerText,
+      lang,
+      excludeAnchorId,
+      "STRICT RETRY: Every string in evidence_quotes MUST be copied character-for-character as an exact verbatim substring of the user's answer. Do not translate, paraphrase, or edit quotes."
+    );
+    const attempt2 = await singleGeminiAttempt(apiKey, retryPayload, answerText);
+    if (attempt2.status === "ok") return attempt2.result;
+  }
+  return null;
 }
 
 async function singleAnthropicAttempt(
@@ -211,36 +356,7 @@ async function singleAnthropicAttempt(
   if (!res.ok) return { status: "error" };
   const data = (await res.json()) as { content?: { type: string; text?: string }[] };
   const rawText = data.content?.find((c) => c.type === "text")?.text ?? "";
-  const jsonMatch = rawText.match(/\{[\s\S]*\}/);
-  if (!jsonMatch) return { status: "error" };
-
-  let rawJson: unknown;
-  try {
-    rawJson = JSON.parse(jsonMatch[0]);
-  } catch {
-    return { status: "error" };
-  }
-
-  const parsed = LlmResponseSchema.safeParse(rawJson);
-  if (!parsed.success) return { status: "error" };
-
-  // Reject non-verbatim quotes so caller can retry once cleanly
-  const badQuotes = findInvalidQuotes(parsed.data.evidence_quotes, answerText);
-  if (badQuotes.length > 0) {
-    return { status: "bad_quote" };
-  }
-
-  return {
-    status: "ok",
-    result: {
-      rubricScore: parsed.data.score,
-      reasoning: parsed.data.reasoning,
-      evidenceQuotes: verifyQuotesVerbatim(parsed.data.evidence_quotes, answerText),
-      criterionMet: parsed.data.criterion_met || `Level ${parsed.data.score}`,
-      missingForNext: parsed.data.missing_for_next,
-      scorerMode: "llm",
-    },
-  };
+  return parseAndValidateRawModelText(rawText, answerText);
 }
 
 async function callAnthropic(
@@ -250,6 +366,11 @@ async function callAnthropic(
   lang: SupportedLang,
   excludeAnchorId?: string
 ): Promise<Omit<OpenAnswerResult, "cached"> | null> {
+  const geminiKey = process.env.GEMINI_API_KEY?.trim() || process.env.GOOGLE_API_KEY?.trim();
+  if (geminiKey) {
+    return callGemini(geminiKey, promptId, promptText, answerText, lang, excludeAnchorId);
+  }
+
   const apiKey = process.env.ANTHROPIC_API_KEY?.trim();
   if (!apiKey) return null;
 
@@ -284,7 +405,7 @@ export async function scoreOpenAnswer(
 ): Promise<OpenAnswerResult> {
   const safeLang: SupportedLang = lang === "kn" || lang === "hi" ? lang : "en";
   const cacheKey = makeCacheKey(promptId, answerText, safeLang);
-  const llmEnabled = Boolean(process.env.ANTHROPIC_API_KEY?.trim());
+  const llmEnabled = isLlmConfigured();
   const skipCache = Boolean(options?.bypassCache || options?.excludeAnchorId);
 
   // 1. Check deterministic cache (skip stale 'fallback' cache rows if LLM key is now configured)

@@ -17,7 +17,7 @@ import {
   selectNextStep,
   updateTheta,
 } from "./adaptive.js";
-import { scoreOpenAnswer, SupportedLang, getSampleValidationMeta } from "./scorer.js";
+import { scoreOpenAnswer, SupportedLang, getSampleValidationMeta, isLlmConfigured } from "./scorer.js";
 import { generateRoadmap } from "./roadmap.js";
 import { getCoverageStats, runFairnessAudit, runHoldoutCalibration } from "./fairness.js";
 import catalogRouter from "./routes/catalog.js";
@@ -40,7 +40,7 @@ app.get("/api/health", async (_req, res) => {
     skills: c.skills,
     items: c.items,
     prompts: c.prompts,
-    llmConfigured: Boolean(process.env.ANTHROPIC_API_KEY?.trim()),
+    llmConfigured: isLlmConfigured(),
     sampleAnswers: getSampleValidationMeta(),
   });
 });
