@@ -132,7 +132,7 @@ CREATE TABLE skill_evidence (
   explanation    JSONB NOT NULL,
   data_origin    TEXT NOT NULL DEFAULT 'live_session'
                  CHECK (data_origin IN ('synthetic_seed','live_session')),
-  created_at     TIMESTAMPTZ NOT NULL DEFAULT now()
+  created_at     TIMESTAMPTZ DEFAULT now()
 );
 CREATE INDEX idx_skill_evidence_learner_skill ON skill_evidence(learner_id, skill_id);
 
@@ -185,7 +185,7 @@ SELECT
        SELECT DISTINCT ON (skill_id) skill_id, level
        FROM skill_evidence
        WHERE learner_id = l.learner_id
-       ORDER BY skill_id, created_at DESC, id DESC
+       ORDER BY skill_id, created_at DESC NULLS LAST, id DESC
      ) se),
     '{}'::jsonb
   ) AS verified_levels

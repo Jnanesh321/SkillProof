@@ -121,7 +121,7 @@ router.get("/learners/:id/growth", async (req, res) => {
      FROM skill_evidence se
      JOIN skills s ON s.skill_id = se.skill_id
      WHERE se.learner_id = $1
-     ORDER BY (se.data_origin = 'synthetic_seed') DESC, se.created_at ASC, se.id ASC`,
+     ORDER BY (se.data_origin = 'synthetic_seed') DESC, se.created_at ASC NULLS FIRST, se.id ASC`,
     [id]
   );
 

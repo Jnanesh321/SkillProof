@@ -54,7 +54,7 @@ export async function generateRoadmap(
   const levelsRes = await pool.query(
     `SELECT DISTINCT ON (skill_id) skill_id, level
      FROM skill_evidence WHERE learner_id = $1
-     ORDER BY skill_id, created_at DESC, id DESC`,
+     ORDER BY skill_id, created_at DESC NULLS LAST, id DESC`,
     [learnerId]
   );
   const currentLevels = new Map<string, number>();
