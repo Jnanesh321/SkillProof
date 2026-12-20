@@ -102,14 +102,25 @@ export function VerifyPage({
     payload?: Record<string, unknown>;
   } | null>(null);
   const [qrBaseUrl, setQrBaseUrl] = useState<string>(() => {
+    const origin = typeof window !== "undefined" ? window.location.origin : "";
+    const isPublicOrigin =
+      typeof window !== "undefined" &&
+      window.location.hostname !== "localhost" &&
+      window.location.hostname !== "127.0.0.1";
     const saved = typeof window !== "undefined" ? localStorage.getItem("sp_qr_base_url") : null;
-    if (saved) return saved;
+    if (saved) {
+      const savedIsPrivate = /^https?:\/\/(localhost|127\.0\.0\.1|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/i.test(saved);
+      if (!isPublicOrigin || !savedIsPrivate) {
+        return saved.replace(/\/+$/, "");
+      }
+    }
     const envObj = (import.meta as { env?: Record<string, string> }).env;
     if (envObj?.PUBLIC_BASE_URL) {
       return envObj.PUBLIC_BASE_URL.replace(/\/+$/, "");
     }
-    return typeof window !== "undefined" ? window.location.origin : "";
+    return origin;
   });
+  const [copiedUrl, setCopiedUrl] = useState(false);
 
   async function verifyId(id: string) {
     if (!id.trim()) return;
@@ -211,6 +222,7 @@ export function VerifyPage({
   const verifyUrl = payload
     ? `${cleanBase || (typeof window !== "undefined" ? window.location.origin : "")}/verify/${payload.cred_id}`
     : "";
+  const isLocalhostQr = /^https?:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/i.test(verifyUrl);
 
   return (
     <section style={{ display: "grid", gap: 12 }}>
@@ -308,13 +320,49 @@ export function VerifyPage({
                   Zero PII included: no name, gender, college tier, or marks.
                 </div>
               </div>
-              <div style={{ display: "grid", justifyItems: "center", gap: 4 }}>
-                <ScannableQr value={verifyUrl} size={98} />
-                <span className="sp-mono" style={{ fontSize: 10, color: "var(--sp-text-muted)" }}>
-                  /verify/{payload.cred_id}
-                </span>
+              <div style={{ display: "grid", justifyItems: "center", gap: 4, maxWidth: 180 }}>
+                <ScannableQr value={verifyUrl} size={110} />
+                <a
+                  href={verifyUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="sp-mono"
+                  style={{ fontSize: 10, color: "var(--sp-accent)", wordBreak: "break-all", textAlign: "center" }}
+                >
+                  {verifyUrl}
+                </a>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (navigator.clipboard) {
+                      void navigator.clipboard.writeText(verifyUrl);
+                      setCopiedUrl(true);
+                      setTimeout(() => setCopiedUrl(false), 1800);
+                    }
+                  }}
+                  className="sp-btn"
+                  style={{ padding: "2px 8px", fontSize: 10.5 }}
+                >
+                  {copiedUrl ? "Copied!" : "Copy Verify Link"}
+                </button>
               </div>
             </div>
+
+            {isLocalhostQr && (
+              <div
+                style={{
+                  marginBottom: 8,
+                  padding: "6px 9px",
+                  borderRadius: 6,
+                  fontSize: 11.5,
+                  background: "var(--sp-warn-bg)",
+                  border: "1px solid var(--sp-warn-border)",
+                  color: "var(--sp-warn)",
+                }}
+              >
+                QR currently encodes <code className="sp-mono">localhost</code> — a second phone cannot reach localhost. Enter your Vercel, tunnel, or LAN URL below.
+              </div>
+            )}
 
             <div style={{ display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center", marginBottom: 10 }}>
               <label htmlFor="qr-base-url" style={{ fontSize: 11, color: "var(--sp-text-muted)" }}>
@@ -329,9 +377,20 @@ export function VerifyPage({
                   setQrBaseUrl(e.target.value);
                   localStorage.setItem("sp_qr_base_url", e.target.value);
                 }}
-                placeholder="http://10.0.4.128:5173 or https://...ngrok..."
+                placeholder="https://your-app.vercel.app"
                 style={{ flex: 1, minWidth: 180, padding: "4px 7px", fontSize: 11.5 }}
               />
+              <button
+                type="button"
+                onClick={() => {
+                  localStorage.removeItem("sp_qr_base_url");
+                  setQrBaseUrl(typeof window !== "undefined" ? window.location.origin : "");
+                }}
+                className="sp-btn"
+                style={{ padding: "4px 8px", fontSize: 11 }}
+              >
+                Use Current Origin
+              </button>
             </div>
 
             <div style={{ display: "grid", gap: 8 }}>
